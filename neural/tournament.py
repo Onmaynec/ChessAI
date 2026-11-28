@@ -4,6 +4,7 @@ No weights are changed. Scores are diagnostic, NOT calibrated Elo and the
 highest observed score may have selection bias from trying many checkpoints.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 
 import argparse
 import json
@@ -39,6 +40,7 @@ def checkpoints_for(run: Path, last: int=8) -> list[tuple[int,Path]]:
     return items[-last:]
 
 
+@exclusive_workload
 def main(argv=None):
     p=argparse.ArgumentParser(description='Tournament of historical checkpoints; read-only weights')
     p.add_argument('--run',type=Path,required=True)

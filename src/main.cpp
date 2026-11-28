@@ -17,6 +17,10 @@
 #include <thread>
 #include <vector>
 
+#ifndef CHESSAI_VERSION
+#define CHESSAI_VERSION "development"
+#endif
+
 using namespace chess;
 namespace {
 using Clock=std::chrono::steady_clock;
@@ -32,7 +36,7 @@ int integer(const std::string& s,int min,int max,const std::string& label) {
     return n;
 }
 void help(){
-    std::cout << "Chess AI Core v0.9.2 (Deep Search; neural training in Python)\n\n"
+    std::cout << "Chess AI Core v" CHESSAI_VERSION " (Deep Search; neural training in Python)\n\n"
               << "  chessai inspect [FEN]                 Board and legal moves\n"
               << "  chessai perft DEPTH [FEN]            Verify legal move generator\n"
               << "  chessai divide DEPTH [FEN]           Per-root-move perft counts\n"
@@ -277,7 +281,7 @@ void uci_session(){
         std::istringstream in(line);std::string cmd;
         in>>cmd;
         if(cmd=="quit")break;
-        if(cmd=="uci")std::cout<<"id name ChessAI-Core-0.9.2-DeepSearch\nid author Local Chess AI Project\noption name Hash type spin default 16 min 0 max 256\nuciok\n";
+        if(cmd=="uci")std::cout<<"id name ChessAI-Core-" CHESSAI_VERSION "-DeepSearch\nid author Local Chess AI Project\noption name Hash type spin default 16 min 0 max 256\nuciok\n";
         else if(cmd=="isready")std::cout<<"readyok\n";
         else if(cmd=="ucinewgame"){p=parse_fen(std::string(START_FEN));prior.clear();}
         else if(cmd=="setoption"){
@@ -359,6 +363,7 @@ int main(int argc,char** argv){
     try{
         std::vector<std::string> a(argv+1,argv+argc);
         if(a.empty()||a[0]=="--help"||a[0]=="help"){help();return 0;}
+        if(a[0]=="--version"||a[0]=="version"){std::cout<<CHESSAI_VERSION<<'\n';return 0;}
         if(a[0]=="bench"){benchmark();return 0;}
         if(a[0]=="search-bench"){
             int depth=a.size()>1?integer(a[1],1,6,"depth"):3;

@@ -3,7 +3,7 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================================
-echo     CHESS AI v0.7.0 - SAFE PROGRESS MIGRATION
+echo     CHESS AI - SAFE LEGACY RUN MIGRATION
  echo ============================================================
 echo Close ALL old training processes before proceeding.
 echo Old project folder will NOT be changed, renamed or deleted.

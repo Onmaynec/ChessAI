@@ -1,5 +1,6 @@
 """Graphical local board for human/engine and engine/engine games."""
 from __future__ import annotations
+from chessai_version import project_version
 import argparse,queue,threading
 from pathlib import Path
 import tkinter as tk
@@ -26,7 +27,7 @@ class Lab:
         self.stop=threading.Event();self.worker=None;self.state=None;self.human=False;self.selected=None;self.last=None
         self.closing=False;self.flip=tk.BooleanVar(value=False);self.top=tk.BooleanVar(value=False)
         self.status=tk.StringVar(value='Ready — local games only')
-        root.title('Chess AI | Multi-Engine Lab 0.9.3.5.1');root.configure(bg=BG);root.minsize(820,640);root.geometry('1000x730')
+        root.title('Chess AI | Multi-Engine Lab '+project_version());root.configure(bg=BG);root.minsize(820,640);root.geometry('1000x730')
         style=ttk.Style(root);style.theme_use('clam')
         style.configure('.',background=PANEL,foreground=FG,fieldbackground=PANEL)
         style.map('TCombobox',fieldbackground=[('readonly',PANEL)],foreground=[('readonly',FG)])

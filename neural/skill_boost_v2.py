@@ -6,6 +6,7 @@ No online chess data and no live PPO files are modified. An improvement of
 holdout teacher loss is NOT proof of improved playing strength.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 
 import argparse
 import copy
@@ -326,6 +327,7 @@ def source_checkpoint(run:Path,choice:str)->Path:
     return run/'checkpoints'/choice
 
 
+@exclusive_workload
 def train_skillboost_v2(*,run:Path,engine:Path,source:str='auto',samples:int=480,
                         teacher_depth:int=3,branch_depth:int=2,branches:int=48,
                         epochs:int=8,batch_size:int=64,lr:float=3e-5,

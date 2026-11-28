@@ -2,11 +2,12 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title Chess AI v0.9.3.4 - Training Studio
+set /p CHESSAI_VERSION=<VERSION
+title Chess AI v%CHESSAI_VERSION% - Training Studio
 
 echo.
 echo  =========================================================
-echo     CHESS AI 0.9.3.4 - ONE-CLICK LOCAL TRAINING STUDIO
+echo     CHESS AI %CHESSAI_VERSION% - ONE-CLICK LOCAL TRAINING STUDIO
  echo  =========================================================
 echo.
 if not exist "build\Release\chessai.exe" if not exist "build\chessai.exe" (

@@ -50,3 +50,8 @@ BOT_LAB_INSTALL_ROOT.txt
 /tactical_experiments/
 
 /benchmark/suite_v4.json
+
+# Local frontend test dependencies and verification artifacts
+/node_modules/
+/test-results/
+/playwright-report/

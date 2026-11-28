@@ -2,6 +2,7 @@
 Requires optional python-chess. Never downloads engines or uses targets for training.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse,json,random
 from pathlib import Path
 from collections import Counter
@@ -108,6 +109,7 @@ def evaluate(positions,uci,models,out,nodes,run=None,audit_cache=None,device='au
         journal_sha256=hash_file(out/'positions.jsonl'),warning='PGN provenance must be independent; finite-node UCI estimates, selected-run audit only; not a promotion certificate.')
     atomic_json(out/'report.json',report);print('[EXTERNAL] Complete',out,flush=True)
 
+@exclusive_workload
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--pgn',type=Path);p.add_argument('--positions',type=Path);p.add_argument('--uci',type=Path,required=True)

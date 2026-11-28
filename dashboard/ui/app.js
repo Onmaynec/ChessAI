@@ -28,7 +28,7 @@ const htmlCache=new WeakMap();
 function setHTML(el,html){const old=htmlCache.get(el);if(old?.html===html&&old.first===el.firstElementChild)return;el.innerHTML=html;htmlCache.set(el,{html,first:el.firstElementChild})}
 function modalActive(){return application.overlayOpen||application.replay||$('command-dialog').open||$('resume-dialog').open||$('confirm-dialog').open}
 function canMutate(){return connected&&!selectionPending&&application.overview?.selected===application.selected&&!application.overview?.file_warnings?.length}
-function updateActionState(){const d=application.overview,locked=!canMutate();$('open-config').disabled=$('runs-new').disabled=locked||!!d?.process?.active||!healthSnapshot?.engine_ready;$('stop-btn').disabled=locked||stopPending||stopSentRun===application.selected;$('resume-btn').disabled=locked||!!d?.process?.active||!healthSnapshot?.engine_ready}
+function updateActionState(){const d=application.overview,locked=!canMutate();$('open-config').disabled=$('runs-new').disabled=locked||!!d?.process?.active||!!healthSnapshot?.workload_busy||!healthSnapshot?.engine_ready;$('stop-btn').disabled=locked||stopPending||stopSentRun===application.selected;$('resume-btn').disabled=locked||!!d?.process?.active||!!healthSnapshot?.workload_busy||!healthSnapshot?.engine_ready}
 function selectRun(run){if(run===application.selected)return;application.selected=run;selectionEpoch++;selectionPending=true;generation.next();researchAt=gamesAt=null;closeReplay();$('sync-label').textContent='Загрузка эксперимента…';updateActionState();refresh()}
 const prefsKey='chessai.lab.ux.v1';
 function readPrefs(){try{return JSON.parse(localStorage.getItem(prefsKey)||'{}')||{}}catch(_){return {}}}
@@ -268,7 +268,7 @@ async function refresh(force=false){
  try{
   let data;try{data=await api('/api/overview'+(requested?'?run='+encodeURIComponent(requested):''))}catch(e){if(e.status!==404||!requested||!valid())throw e;data=await api('/api/overview')}
   if(!valid())return;
-  if(force||!healthSnapshot||REL.due(healthAt,Date.now(),30000)){try{const health=await api('/api/health');if(!valid())return;healthSnapshot=health;healthAt=Date.now()}catch(e){if(!valid())return;healthSnapshot=null;healthAt=null}}
+  if(force||!healthSnapshot||REL.due(healthAt,Date.now(),30000)){try{const health=await api('/api/health');if(!valid())return;healthSnapshot=health;healthAt=Date.now();if(health.version){$('core-version').textContent='CORE BUILD '+health.version;$('footer-version').textContent='CHESS AI LAB · CORE '+health.version}}catch(e){if(!valid())return;healthSnapshot=null;healthAt=null}}
   if(!valid())return;
   if(data.selected!==application.overview?.selected)researchAt=gamesAt=null;
   connected=true;failures=0;selectionPending=false;if(!data.process?.active||data.process.run!==stopSentRun)stopSentRun=null;
@@ -493,7 +493,7 @@ async function loadModels(){
 function renderModels(){
   const show=$('models-archive').checked;
   const query=$('models-search').value.trim().toLowerCase();
-  const rows=catalogRows.filter(m=>(show||m.selectable)&&(!query||[m.label,m.role,m.architecture,m.source,m.id].join(' ').toLowerCase().includes(query)));
+  const rows=catalogRows.filter(m=>(show||m.selectable)&&(!query||[m.name,m.label,m.role,m.architecture,m.source,m.id,m.revision,m.path].join(' ').toLowerCase().includes(query)));
   $('models-count').textContent=rows.length+' из '+catalogRows.length+' файлов / движков';
   setHTML($('models-list'),rows.length?rows.map(m=>'<article class="catalog-card">'+
     '<div class="catalog-top"><span class="catalog-tag">'+esc(modelStatuses[m.status]||m.status)+'</span><span>'+esc(m.version?'v'+m.version:'Без номера релиза')+'</span></div>'+

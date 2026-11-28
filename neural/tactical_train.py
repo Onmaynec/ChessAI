@@ -1,5 +1,6 @@
 """Supervised tactical adapter: new checkpoint, never mutate the source."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 from collections import defaultdict, Counter
 import json
@@ -25,6 +26,7 @@ def load_rows(path):
     if min(map(len,rows.values()))<2:raise ValueError('Insufficient independent validation examples')
     return rows
 
+@exclusive_workload
 def train(source,dataset,out,engine,epochs,batch,lr,device,seed,patience=6,resume=False,replay=None,optimization=None,scaling=None):
     with experiment_lock(out):
         return train_locked(source,dataset,out,engine,epochs,batch,lr,device,seed,patience,resume,replay,optimization,scaling)

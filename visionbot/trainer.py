@@ -4,6 +4,7 @@ Starts the local 0.7 dashboard if absent, then resumes only the selected run.
 Never overwrites checkpoints and never starts a second trainer for the same run.
 """
 from __future__ import annotations
+from chessai_version import project_version
 
 import json
 import subprocess
@@ -41,7 +42,7 @@ def ensure_selfplay(run_id:str,engine:Path,iterations:int=500)->str:
             except (OSError,TimeoutError,error.URLError,ValueError):
                 if proc.poll() is not None:break
         if health is None:raise RuntimeError(f'Training Studio not responding: {logfile}')
-    if str(health.get('version'))!='0.7.0':
+    if str(health.get('version'))!=project_version():
         raise RuntimeError('Another Chess AI version occupies port 8765; no training was started')
     if Path(health.get('engine_path','')).resolve()!=engine.resolve():
         raise RuntimeError('Training Studio is running from another installation; no training was started')

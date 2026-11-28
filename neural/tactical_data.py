@@ -1,5 +1,6 @@
 """Generate local teacher-labelled tactics, never copy benchmark solutions."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 from collections import Counter
 import hashlib
@@ -100,6 +101,7 @@ def label(bridge,engine,state,depth,mastery=False):
             else:return None
     return (accepted,category,best,tags,scores) if mastery else (accepted,category,best,tags)
 
+@exclusive_workload
 def generate(engine,out,count,depth,seed,attempts,validation_count=None,resume=False,mastery=False,scaling=False,exclude=()):
     from benchmark.suite import load_suite
     validation_count=validation_count if validation_count is not None else max(2,round(count/6))

@@ -30,8 +30,8 @@ def preflight(source: Path, dest: Path, *, allow_interrupted:bool=False) -> dict
         raise ValueError('Symlink runs/ root not supported')
     if not (src/'neural'/'selfplay.py').is_file() or not (src/'runs').is_dir():
         raise ValueError('Old installation must contain neural/selfplay.py and runs/')
-    if not (dst/'neural'/'selfplay.py').is_file() or (dst/'VERSION').read_text().strip() != '0.7.0':
-        raise ValueError('Destination must be the extracted v0.7.0 installation')
+    if not (dst/'neural'/'selfplay.py').is_file() or not (dst/'VERSION').is_file() or (dst/'VERSION').read_text().strip() not in ('0.7.0','0.9.4'):
+        raise ValueError('Destination must be a supported ChessAI installation')
     # Validate interpreter reuse before copying any potentially large file.
     candidate=src/'.venv-cuda'/'Scripts'/'python.exe'
     pointer=dst/'config'/'python_path.txt'

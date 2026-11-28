@@ -1,5 +1,6 @@
 """Read-only Intelligence Benchmark. Local engine, no online play."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -89,6 +90,7 @@ def category_report(rows):
     return {k:{'correct':sum(r['correct'] for r in v),'total':len(v),'accuracy':sum(r['correct'] for r in v)/len(v)}
             for k,v in sorted(groups.items())}
 
+@exclusive_workload
 def main(argv=None):
     p=argparse.ArgumentParser(description='Chess AI Intelligence Benchmark; no training')
     p.add_argument('--run',type=Path,required=True)

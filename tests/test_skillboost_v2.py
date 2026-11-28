@@ -24,6 +24,7 @@ from neural.selfplay import ChessBridge
 ROOT=Path(__file__).resolve().parents[1]
 ENGINE=ROOT/'build'/'Release'/'chessai.exe'
 if not ENGINE.is_file():ENGINE=ROOT/'build'/'chessai.exe'
+if not ENGINE.is_file():ENGINE=ROOT/'build'/'chessai'
 if not ENGINE.is_file():ENGINE=ROOT/'build_check'/'chessai'
 
 

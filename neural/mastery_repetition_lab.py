@@ -1,5 +1,6 @@
 """Offline paired anti-repetition experiment; never modifies PPO or checkpoints."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 from collections import Counter
 import json
@@ -34,6 +35,7 @@ def choose_local(model,state,bridge,engine,history,enabled):
     acceptable=[(m,-v.score_cp) for (m,_),v in zip(alternatives,vals[1:]) if -v.score_cp>=max(50,baseline-40)]
     return (acceptable[0][0],True) if acceptable else (best,False)
 
+@exclusive_workload
 def run(source,engine,out,pairs=8,cap=240,seed=9322026,device='auto'):
     import torch
     from neural.checkpoint import load_model

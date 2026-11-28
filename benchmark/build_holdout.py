@@ -1,5 +1,6 @@
 """Freeze a separate evaluation-only V4 suite; no model predictions used."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ from neural.tactical_data import hash_file,label,output_dir
 from neural.tactical_learning import atomic_json,experiment_lock
 from neural.tactics import canonical,board,square
 
+@exclusive_workload
 def build(engine,out,exclude,count=500,depth=4,seed=9339127,attempts=100000):
     from neural.selfplay import ChessBridge
     from neural.agent import START_FEN

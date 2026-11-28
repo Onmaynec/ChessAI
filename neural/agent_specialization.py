@@ -4,6 +4,7 @@ Does not average unrelated weights, change PPO state or ingest online games.
 Holdout loss is a *teacher agreement* metric, NOT proof of chess strength.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import copy
 import gzip
@@ -142,6 +143,7 @@ def evaluate(model, loader, device):
     return {'loss':total/max(1,n),'teacher_top1':correct/max(1,n),'rows':n}
 
 
+@exclusive_workload
 def train_agent(*,run:Path,engine:Path,profile:str,base:str='auto',epochs:int=5,max_rows:int=950,
                 teacher_depth:int=3,batch_size:int=64,lr:float=2e-5,device:str='auto',seed:int=20261124):
     run=run.resolve();engine=engine.resolve()

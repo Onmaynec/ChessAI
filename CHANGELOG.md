@@ -1,10 +1,22 @@
+# ChessAI — история изменений
+
+## v0.9.4 — Foundation & Reliability
+
+- Исправлен поиск модели в архиве Chess AI Lab по имени, идентификатору, пути и ревизии.
+- Общая версия в VERSION, C++ UCI, интерфейсах и новых метаданных PPO. Исторические версии схем сохранены.
+- Единый launcher, диагностика Python/PyTorch/CUDA/ядра, аудит checkpoint и SHA-256.
+- Межпроцессная блокировка несовместимых задач, повторная проверка перед запуском из Lab.
+- Сохранение RNG в PPO checkpoint; совместимость прежних весов и optimizer.
+- Безопасная обработка повреждённых журналов и неполной последней строки, проверенные резервные копии.
+- Windows/Linux CI, полный pytest и Playwright; пакет обновления из Git с проверкой базовой ревизии и сохранности локальных данных.
+- Qt Quick Reborn остаётся отдельной веткой. Повышение силы игры не заявляется.
+
 ## v0.9.3.4 — Neural Scaling & Generalization
 
 - Resumable 6k/24k/60k generated datasets with family split and previous-data exclusions.
 - Initialized model fine-tuning, regularization, dual-teacher retention and category guard.
 - GPU performance lab, multi-model local tournament and optional independent PGN/UCI evaluation.
 
-# Chess AI Changelog
 
 ## v0.9.3.3 — Tactical Optimization
 

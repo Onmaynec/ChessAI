@@ -4,6 +4,7 @@ Archived JSONL is byte-for-byte recoverable from verified gzip segments. Never
 remove checkpoints, metrics, optimizer state, or experimental metadata.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 
 import gzip
 import hashlib
@@ -192,6 +193,7 @@ def compact_one(run: Path, name: str, *, committed: int) -> dict:
             'sha256_original':raw_hash,'archive':str(final.relative_to(run))}
 
 
+@exclusive_workload
 def compact_run(run: Path, *, committed: int, trusted_trainer: bool = False) -> dict:
     state_path = run / 'run_state.json'
     if not trusted_trainer and state_path.is_file():

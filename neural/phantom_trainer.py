@@ -5,6 +5,7 @@ human-opponent data. Book prefix matching is separately available without
 training. Holdout agreement does not establish increased chess strength.
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import copy
 import gzip
@@ -85,6 +86,7 @@ def _measure(model,data):
     return {'positions':n,'policy_top1':round(hits/max(1,n),4),'nll':round(total/max(1,n),5)}
 
 
+@exclusive_workload
 def train_phantom(run:Path,engine:Path,*,source='auto',epochs=9,lr=1e-5,
                   device='auto',seed=20261124):
     run=Path(run).resolve();engine=Path(engine).resolve()

@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 import torch
 from neural.storage import compact_run, space_report
+from neural.workload import exclusive_workload
 
 
+@exclusive_workload
 def main(argv=None):
     p=argparse.ArgumentParser(description='Lossless SHA-256 verified Chess AI log compression')
     p.add_argument('--run',type=Path,required=True,help='Path to one experiment folder')

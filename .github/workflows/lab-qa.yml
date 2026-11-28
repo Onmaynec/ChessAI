@@ -1,43 +1,102 @@
-name: Chess AI Lab QA
+name: ChessAI QA & Release
 on:
   push:
-    branches: ['main', 'design/chess-ai-lab-renaissance']
+    branches: [main, foundation/v0.9.4]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: chessai-qa-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  lab:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  qa:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            engine: build/chessai
+          - os: windows-latest
+            engine: build/Release/chessai.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      PYTHONUTF8: '1'
+      CHESSAI_TEST_ENGINE: ${{ matrix.engine }}
+      CHESSAI_TACTICAL_TEST_ENGINE: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python -m pip install 'fastapi>=0.110,<1' 'uvicorn>=0.29,<1' httpx
-      - run: python -m unittest discover -s tests -p test_lab_reliability.py
-      - run: python -m unittest discover -s tests -p test_model_catalog.py
-      - run: |
+      - name: CPU PyTorch and test dependencies
+        run: |
+          python -m pip install "torch>=2.2,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt httpx pytest opencv-python-headless mss Pillow customtkinter
+      - name: Build and test Chess Core
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 2
+          ctest --test-dir build -C Release --output-on-failure
+      - name: Python regression and native integration
+        run: python -m pytest -q tests external_core
+      - name: Diagnostics
+        run: python -m tools.doctor
+      - name: JavaScript regressions
+        run: |
           node tests/test_lab_analytics.js
           node tests/test_lab_ux.js
           node tests/test_lab_reliability.js
           node --check dashboard/ui/app.js
-      - run: npm install --no-save @playwright/test@1.56.1
-      - run: npx playwright install --with-deps chromium
-      - run: |
-          python -m uvicorn dashboard.server:app --host 127.0.0.1 --port 8765 > lab-server.log 2>&1 &
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8765/ > /dev/null; then break; fi
-            sleep 1
-          done
-          npx playwright test tests/lab_ui.spec.js --workers=1 --reporter=line --timeout=60000
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: npx playwright install chromium
+      - name: Browser regressions
+        run: python -m tools.browser_tests
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lab-qa
+          name: lab-qa-${{ runner.os }}
           path: |
             test-results/
             lab-server.log
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: qa
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build verified update archives
+        run: python -m tools.build_release
+      - name: Verify package applies to a clean baseline without changing local data
+        run: python -m tools.build_release --verify
+      - name: Publish only after both operating systems pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          VERSION=$(cat VERSION)
+          if [ "$VERSION" != "0.9.4" ]; then exit 0; fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 0
+          fi
+          gh release create "v$VERSION" dist/*.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "ChessAI v$VERSION — Foundation & Reliability" --notes-file docs/RELEASE_0.9.4.md --prerelease

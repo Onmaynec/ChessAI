@@ -8,6 +8,7 @@ optimizer; only a future independent evaluation can establish playing strength.
 Command: python -m neural.skill_boost --run runs/<id> --engine build/Release/chessai.exe
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
 
 import argparse
 import copy
@@ -53,6 +54,7 @@ def build_teacher(engine: Path, path: Path, *, samples: int, depth: int, seed: i
     return process.stdout.strip()
 
 
+@exclusive_workload
 def tune(*, engine: Path, run: Path, samples: int = 1200, depth: int = 4,
          epochs: int = 6, batch_size: int = 64, lr: float = 5e-5,
          seed: int = 20261123, device: str = 'auto',

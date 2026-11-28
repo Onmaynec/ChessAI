@@ -1,5 +1,6 @@
 """Optimization lab: reuse a frozen Mastery dataset, no overwrite of old experiments."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ from .tactical_learning import atomic_json,experiment_lock
 from .tactical_optimization import settings
 from .tactical_train import train
 
+@exclusive_workload
 def run(experiment,engine,mode='single',source=None,epochs=60,min_epochs=20,batch=32,lr=.0003,replay_weight=.10,capacity='same',seed=9332026,resume=None):
     cfg=json.loads((experiment/'experiment.json').read_text(encoding='utf-8'))
     dataset=experiment/'data'/'dataset.jsonl'

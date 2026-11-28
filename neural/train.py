@@ -1,5 +1,6 @@
 """Supervised chess policy/value training. Run: python -m neural.train --data output/teacher.jsonl"""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 
 import argparse
 import json
@@ -100,6 +101,7 @@ def run_epoch(model: ChessNet, loader: DataLoader, device: torch.device,
             "policy_top1_legal": round(correct / count, 6)}
 
 
+@exclusive_workload
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train ChessAI's ORIGINAL compact policy/value network")
     parser.add_argument("--data", default="output/teacher.jsonl", type=Path)

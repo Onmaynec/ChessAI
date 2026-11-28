@@ -1,5 +1,6 @@
 """Interactive local tactical experiment launcher with saved configuration."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import json
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ PROFILES={
 }
 DEFAULT_SOURCE=Path('runs/run_20261123_072154_6a110b/checkpoints/latest.pt')
 
+@exclusive_workload
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--engine',type=Path,required=True)

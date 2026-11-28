@@ -1,5 +1,6 @@
 """Seeded opening-suite / color-paired checkpoint comparison. No weight changes."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse
 import json
 import os
@@ -12,6 +13,7 @@ from .checkpoint import load_model
 from .selfplay import START_FEN, evaluate
 
 
+@exclusive_workload
 def main(argv=None):
     p = argparse.ArgumentParser(description='Diverse paired-color checkpoint evaluation')
     p.add_argument('--engine',type=Path,default=Path('build/Release/chessai.exe' if sys.platform=='win32' else 'build/chessai'))

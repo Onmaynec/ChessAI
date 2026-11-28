@@ -19,7 +19,7 @@ if not errorlevel 1 goto :project_found
 echo.
 echo [INFO] This launcher is not inside the installed ChessAI project.
 echo [INFO] You can run it from here by selecting the installed root.
-echo [INFO] Paste the FULL path to the ChessAI-v0.7.0 folder.
+echo [INFO] Paste the FULL path to the ChessAI folder.
 echo.
 set /p "CHESSAI_ROOT=ChessAI project path (Enter to cancel): "
 if not defined CHESSAI_ROOT goto :cancelled
@@ -84,7 +84,7 @@ exit /b 0
 
 :bad_root
 echo.
-echo [ERROR] Not an installed ChessAI-v0.7.0 project: %CHESSAI_ROOT%
+echo [ERROR] Not an installed ChessAI project: %CHESSAI_ROOT%
 echo [DETAIL] Expected neural\agent.py, scripts\SELECT_PYTHON.bat, botlab\gui.py.
 echo [FIX] Run INSTALL_BOT_LAB.bat once, then specify that same project folder.
 goto :fail_no_pop

@@ -136,6 +136,7 @@ def test_focus_handoff_launches_correct_window_for_both_colors(monkeypatch, tmp_
         app.prepare_launch_layout=lambda:True
         app.reset_analysis=lambda:None
         app.refresh_workspace=lambda:None
+        app.refresh_model_catalog=lambda: setattr(app,'catalog_entries',[{'key':'latest.pt','status':'active','label':'ChessNet Core','name':'ChessNet Core','architecture':'Test fixture','sha256':'fixture'}])
         app.analysis_mode=Var('Глубокий')
         app.launch()
         assert events[-3:] == [('activate', 531), ('bot', 531, color), ('run',)]
@@ -166,6 +167,7 @@ def test_focus_activation_failure_does_not_click(monkeypatch, tmp_path):
     app.prepare_launch_layout=lambda:True
     app.reset_analysis=lambda:None
     app.refresh_workspace=lambda:None
+    app.refresh_model_catalog=lambda: setattr(app,'catalog_entries',[{'key':'latest.pt','status':'active','label':'ChessNet Core','name':'ChessNet Core','architecture':'Test fixture','sha256':'fixture'}])
     app.analysis_mode=Var('Глубокий')
     app.launch()
     assert events==[('restore',),('error','Не удалось активировать Chess.com')]

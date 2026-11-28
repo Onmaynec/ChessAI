@@ -1,10 +1,12 @@
 """Isolated synthetic hardware benchmark; uses temporary model/optimizer in RAM."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse,time,statistics,gc
 from pathlib import Path
 from .tactical_data import output_dir,hash_file
 from .tactical_learning import atomic_json
 
+@exclusive_workload
 def run(source,out,batches=(8,16,32,64),iterations=10,device='auto'):
     import torch
     from .checkpoint import load_model

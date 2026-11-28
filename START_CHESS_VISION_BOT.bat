@@ -18,8 +18,8 @@ if errorlevel 1 goto :err
 popd
 exit /b 0
 :no_py
-echo [ERROR] Python not found in this v0.7.0 installation.
-echo [FIX] Set up .venv-cuda in v0.7.0 and save interpreter to config\python_path.txt.
+echo [ERROR] Python not found in this ChessAI installation.
+echo [FIX] Set up .venv-cuda in ChessAI and save interpreter to config\python_path.txt.
 goto :err
 :deps
 echo [ERROR] Missing Vision Bot dependencies.
@@ -33,7 +33,7 @@ goto :err
 echo [ERROR] C++ chessai.exe not found. Run START_CHESS_AI.bat to build first.
 goto :err
 :bad
-echo [ERROR] Run this BAT in the installed ChessAI-v0.7.0 project root.
+echo [ERROR] Run this BAT in the installed ChessAI project root.
 :err
 pause
 popd

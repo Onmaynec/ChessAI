@@ -4,6 +4,7 @@ No training or move execution is implemented here. All displayed analysis comes
 from existing telemetry; the board is the last reported FEN, not a live capture.
 """
 from __future__ import annotations
+from chessai_version import project_version
 
 import datetime
 import json
@@ -120,7 +121,7 @@ class Workspace:
         self.fen_turn=StableStringVar(value='—')
         self._system_signature=None
         self.alpha_text=StableStringVar(value=f'{round(self.opacity.get()*100)}%')
-        r.title('Chess AI · Vision Computer Bot Lab — Vision Studio 0.9.0')
+        r.title('Chess AI · Vision Computer Bot Lab — Vision Studio '+project_version())
         r.configure(fg_color=BG)
         scale=self.window_scale()
         sw,sh=round(r.winfo_screenwidth()/scale),round(r.winfo_screenheight()/scale)
@@ -134,7 +135,7 @@ class Workspace:
         bar=self.card(self.full)
         bar.grid(row=0,column=0,columnspan=2,sticky='ew',padx=10,pady=(9,4))
         self.label(bar,'♞  Chess AI · Vision Bot','♞  Chess AI · Vision Bot',size=16,bold=True).pack(side='left',padx=12,pady=5)
-        self.label(bar,'0.9.0','0.9.0',color=MUTED,size=11).pack(side='left',padx=3)
+        self.label(bar,project_version(),project_version(),color=MUTED,size=11).pack(side='left',padx=3)
         self.button(bar,'↗ Оверлеи','↗ Overlays',lambda:self.navigate('settings') if not self.compact else self.toggle_overlay(),width=88).pack(side='right',padx=6,pady=5)
         self.header_stop=self.button(bar,'■ Стоп','■ Stop',self.stop,width=66)
         self.header_stop.pack(side='right',padx=3,pady=5)

@@ -142,7 +142,7 @@ class DashboardV05Tests(unittest.TestCase):
         from dashboard.server import app
         with TestClient(app) as client:
             d=client.get('/api/health').json()
-            self.assertEqual(d['version'],'0.7.0')
+            self.assertEqual(d['version'], (ROOT/'VERSION').read_text().strip())
             self.assertEqual(client.get('/').status_code,200)
             self.assertEqual(client.get('/api/evaluations/no_such_run').status_code,404)
             self.assertEqual(client.post('/api/evaluation/no_such_run',json={'games':9}).status_code,404)

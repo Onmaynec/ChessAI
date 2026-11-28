@@ -6,6 +6,10 @@ No visual game client, chess website automation or external model/API is involve
 Usage: python -m neural.selfplay --engine build/chessai --out runs/example --iterations 20
 """
 from __future__ import annotations
+from neural.workload import exclusive_workload
+from chessai_version import project_version
+from .random_state import capture_rng, restore_rng
+from .journal_recovery import recover as recover_journals
 
 import argparse
 import errno
@@ -569,67 +573,8 @@ def evaluate(model: ChessNet, opponent: ChessNet | None, engine: Path,
 
 
 def recover_resume_files(out: Path, checkpoint: dict) -> dict:
-    """Stream incomplete journal rows into gzip recovery; never load GB into RAM.
-
-    Checkpoint/optimizer iteration is authoritative. Committed rows remain;
-    incomplete rows are quarantined with a lossless compressed source backup.
-    """
-    from .storage import _archive_digest, digest, BUFFER
-    import gzip
-    committed=int(checkpoint.get('iteration',0))
-    metrics_path=out/'metrics.jsonl'
-    metrics=read_jsonl(metrics_path)
-    if any(int(m['iteration'])>committed for m in metrics):
-        raise ValueError('Metrics iteration is newer than model checkpoint')
-    if committed and not any(int(m['iteration'])==committed for m in metrics):
-        metric=checkpoint.get('metrics')
-        if not metric or int(metric.get('iteration',-1))!=committed:
-            raise ValueError('Checkpoint metric missing; cannot reconcile safely')
-        append_json(metrics_path,metric)
-    quarantined={}
-    for filename in ('games.jsonl','experience.jsonl','arena_games.jsonl'):
-        path=out/filename
-        if not path.is_file():
-            continue
-        missing=0
-        with path.open('rb') as f:
-            for line in f:
-                try:
-                    if line.strip() and int(json.loads(line).get('iteration',0))>committed:
-                        missing+=1
-                except (ValueError,UnicodeDecodeError):
-                    missing+=1
-        if not missing:
-            continue
-        folder=out/'recovery'
-        folder.mkdir(parents=True,exist_ok=True)
-        stamp=timestamp().replace(':','-')
-        source_hash=digest(path)
-        backup=folder/f'{filename}.{stamp}.{source_hash[:12]}.full-original.gz'
-        if backup.exists():
-            raise FileExistsError(f'Refusing to overwrite recovery archive: {backup}')
-        with path.open('rb') as inp, backup.open('xb') as out_backup:
-            with gzip.GzipFile(filename='',mode='wb',fileobj=out_backup,compresslevel=6,mtime=0) as zipped:
-                for chunk in iter(lambda:inp.read(BUFFER),b''):
-                    zipped.write(chunk)
-        if _archive_digest(backup)!=(source_hash,path.stat().st_size):
-            backup.unlink(missing_ok=True)
-            raise ValueError('Recovery backup checksum verification failed')
-        discarded=folder/f'{filename}.{stamp}.uncommitted'
-        temp=path.with_name(path.name+'.recovery.tmp')
-        try:
-            with path.open('rb') as inp, temp.open('xb') as kept, discarded.open('xb') as skipped:
-                for line in inp:
-                    try:
-                        is_uncommitted=bool(line.strip()) and int(json.loads(line).get('iteration',0))>committed
-                    except (ValueError,UnicodeDecodeError):
-                        is_uncommitted=True
-                    (skipped if is_uncommitted else kept).write(line)
-            os.replace(temp,path)
-            quarantined[filename]=missing
-        finally:
-            temp.unlink(missing_ok=True)
-    return quarantined
+    """Reconcile committed records, preserving exact original bytes in recovery/."""
+    return recover_journals(out, checkpoint)
 
 
 def model_and_optimizer(args, device: torch.device, last: Path):
@@ -646,11 +591,14 @@ def model_and_optimizer(args, device: torch.device, last: Path):
         model = ChessNet(args.channels, args.blocks)
     model = model.to(device).eval()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    if checkpoint and "optimizer" in checkpoint:
+    if checkpoint is not None:
+        if not isinstance(checkpoint.get("optimizer"), dict):
+            raise ValueError("Resume requires the original PPO optimizer; candidate-only weights are not a run")
         optimizer.load_state_dict(checkpoint["optimizer"])
     return model, optimizer, checkpoint
 
 
+@exclusive_workload
 def run(args) -> None:
     if args.iterations < 1 or args.games_per_iteration < 1 or args.parallel < 1 or args.max_plies < 1:
         raise ValueError("iterations, games, parallel, max-plies must be positive")
@@ -683,12 +631,14 @@ def run(args) -> None:
     if not args.engine.is_file():
         raise FileNotFoundError(f"Build the C++ core first: {args.engine}")
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.resume and getattr(args, "clear_stop_request", False):
+        (args.out / "stop_requested").unlink(missing_ok=True)
     last = args.out / "checkpoints" / "latest.pt"
     model, optimizer, resumed = model_and_optimizer(args, device, last)
     metadata = args.out / "run_metadata.json"
     if args.resume and not resumed:
         raise ValueError("Resume requested but latest.pt is missing")
-    if not args.resume and metadata.exists():
+    if not args.resume and (metadata.exists() or last.exists()):
         raise ValueError("The output directory already has a run. Use --resume or a new directory")
     cfg = {"iterations": args.iterations, "games_per_iteration": args.games_per_iteration,
            "parallel": args.parallel, "max_plies": args.max_plies,
@@ -725,7 +675,7 @@ def run(args) -> None:
                 prior['config'].update({k:cfg[k] for k in changed})
                 atomic_json(metadata,prior)
     else:
-        atomic_json(metadata, {"version":"0.7.0", "name":args.out.name,
+        atomic_json(metadata, {"version":project_version(), "name":args.out.name,
                                "created_at":timestamp(), "feature_version":FEATURE_VERSION,
                                "parameters":sum(p.numel() for p in model.parameters()),
                                "architecture":model.config, "config":cfg})
@@ -760,7 +710,16 @@ def run(args) -> None:
                 if g['result']=='1-0': counters['white_wins']+=1
                 elif g['result']=='0-1': counters['black_wins']+=1
                 else:counters['draws']+=1
-    previous_state=read_json(args.out/'run_state.json',{}) or {}
+    try:
+        previous_state=read_json(args.out/'run_state.json',{}) or {}
+        if not isinstance(previous_state, dict):
+            raise ValueError('Invalid run state')
+    except (ValueError, UnicodeDecodeError):
+        if not resumed:
+            raise
+        from .journal_recovery import backup_bytes
+        backup_bytes(args.out/'run_state.json', args.out/'recovery')
+        previous_state={}
     # Older experiments have no next_game_id; find it by a streaming pass, not
     # by keeping all moves/FENs in memory.
     next_id=(int(previous_state['next_game_id']) if resumed and
@@ -784,10 +743,11 @@ def run(args) -> None:
         last.parent.mkdir(parents=True, exist_ok=True)
         first = {"model":model.state_dict(), "optimizer":optimizer.state_dict(),
                  "config":model.config, "feature_version":FEATURE_VERSION,
-                 "iteration":0, "metrics":None}
+                 "iteration":0, "metrics":None, "rng_state":capture_rng(device)}
         tmp = last.with_name("latest.tmp.pt")
         torch.save(first,tmp)
         os.replace(tmp,last)
+    boundary_rng = (resumed or first).get("rng_state")
     from .model_guard import initialize_best, check_and_promote
     best_info = initialize_best(args.out, last, args.reference)
     league_entries = load_league(args.out,device,args.league_pool_size,model.config) if args.league_fraction else []
@@ -799,6 +759,7 @@ def run(args) -> None:
         'cuda_device':torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         'note':'CUDA availability depends on installed PyTorch build and drivers; performance depends on workload.'
     }
+    state['rng_resume'] = restore_rng(boundary_rng, device)
     atomic_json(args.out/'run_state.json',state)
     print(f"SELF-PLAY | {args.out} | device={device} | params={sum(p.numel() for p in model.parameters()):,}", flush=True)
     print("PPO uses fresh own-policy games only. No fabricated rating/Elo or outcome for truncated games.", flush=True)
@@ -900,7 +861,7 @@ def run(args) -> None:
             last.parent.mkdir(parents=True,exist_ok=True)
             checkpoint = {"model":model.state_dict(),"optimizer":optimizer.state_dict(),
                           "config":model.config,"feature_version":FEATURE_VERSION,
-                          "iteration":it,"metrics":metric}
+                          "iteration":it,"metrics":metric,"rng_state":capture_rng(device)}
             tmp = last.with_name("latest.tmp.pt")
             torch.save(checkpoint,tmp)
             os.replace(tmp,last)
@@ -924,6 +885,7 @@ def run(args) -> None:
                 if decision['decision']['promote'] and args.league_fraction:
                     league_entries = load_league(args.out,device,args.league_pool_size,model.config)
                     state['league_opponents'] = [name for name,_ in league_entries]
+            restore_rng(checkpoint["rng_state"], device)
             append_json(args.out / "metrics.jsonl",metric)
             state.update({"iteration":it, "phase":"ready", "updated_at":timestamp(),
                           "last_metrics":metric, "counters":counters, "next_game_id":next_id,
@@ -957,6 +919,7 @@ def parse_args(argv=None):
     p.add_argument("--bootstrap",type=Path,default=ROOT/"models/neural_best.pt")
     p.add_argument("--reference",type=Path,default=ROOT/"models/neural_best.pt")
     p.add_argument("--resume",action="store_true")
+    p.add_argument("--clear-stop-request",action="store_true",help=argparse.SUPPRESS)
     p.add_argument("--iterations",type=int,default=10,help="Additional iterations when resuming")
     p.add_argument("--games-per-iteration",type=int,default=8)
     p.add_argument("--parallel",type=int,default=4)

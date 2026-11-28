@@ -1,5 +1,6 @@
 """Resumable large-data scaling experiment. Original checkpoint and PPO remain read-only."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import argparse,json
 from pathlib import Path
 from uuid import uuid4
@@ -51,6 +52,7 @@ def verify_inputs(cfg,engine):
     if {p.name:load_suite(p)[1] for p in sorted(suites.glob('suite_v*.json'))}!=cfg['suite_hashes']:
         raise ValueError('Frozen suite set changed; resume with original libraries')
 
+@exclusive_workload
 def run(engine,out,cfg,attempts):
     if not cfg['count']<=attempts<=2000000:raise ValueError('Invalid attempt budget')
     with experiment_lock(out):

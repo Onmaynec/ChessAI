@@ -1,5 +1,6 @@
 """Compare learning rates on one fixed dataset, same source and seed."""
 from __future__ import annotations
+from neural.workload import exclusive_workload
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -7,6 +8,7 @@ from .tactical_data import hash_file,output_dir
 from .tactical_learning import atomic_json,experiment_lock
 from .tactical_train import train
 
+@exclusive_workload
 def run_lab(experiment,engine):
     cfg=json.loads((experiment/'experiment.json').read_text(encoding='utf-8'))
     if cfg.get('schema')!='tactical_experiment_v3':raise ValueError('Use completed Mastery V3 dataset')

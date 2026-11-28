@@ -183,7 +183,7 @@ class DashboardQualityTests(unittest.TestCase):
             with patch('dashboard.server.RUNS',path):
                 with TestClient(app) as client:
                     health=client.get('/api/health').json()
-                    self.assertEqual(health['version'],'0.7.0')
+                    self.assertEqual(health['version'], (ROOT/'VERSION').read_text().strip())
                     self.assertEqual(health['runs'],1)
                     result=client.get('/api/analysis',params={'run':'run_test'})
                     self.assertEqual(result.status_code,200)

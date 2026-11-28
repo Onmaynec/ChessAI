@@ -1,0 +1,78 @@
+"""Build source/update archives from Git objects only, not the local filesystem."""
+from __future__ import annotations
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import zipfile
+
+from chessai_version import ROOT
+from tools.apply_update import allowed, apply, sha
+
+BASE='be1663795d46d7d842a9153873ac36af2f5901a7'
+
+def git(*args):
+    return subprocess.check_output(['git','-C',str(ROOT),*args])
+
+def build(output):
+    version=git('show','HEAD:VERSION').decode().strip()
+    if version!='0.9.4':raise ValueError('Only the 0.9.4 update baseline is supported')
+    revision=git('rev-parse','HEAD').decode().strip()
+    if subprocess.call(['git','-C',str(ROOT),'merge-base','--is-ancestor',BASE,revision]):
+        raise ValueError('Update must descend from the verified baseline')
+    output.mkdir(exist_ok=True,parents=True)
+    source=output/f'ChessAI-v{version}-source.zip'
+    source.write_bytes(git('archive','--format=zip','--prefix=ChessAI/','HEAD'))
+    update=output/f'ChessAI-v{version}-update.zip'
+    manifest={'schema':'chessai_update_v1','base_commit':BASE,'commit':revision,
+              'base_version':git('show',BASE+':VERSION').decode().strip(),'version':version,'files':[]}
+    changes=git('diff','--name-status','--no-renames',BASE,'HEAD').decode().splitlines()
+    with zipfile.ZipFile(update,'w',zipfile.ZIP_DEFLATED) as archive:
+        for line in changes:
+            status,name=line.split('\t',1)
+            if status not in ('A','M') or not allowed(name):
+                raise ValueError(f'Unsupported change in update package: {line}')
+            data=git('show','HEAD:'+name)
+            base=git('show',BASE+':'+name) if status=='M' else None
+            manifest['files'].append({'path':name,'sha256':sha(data),'base_sha256':sha(base) if base is not None else None})
+            archive.writestr('payload/'+name,data)
+        archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
+        archive.writestr('apply_update.py',git('show','HEAD:tools/apply_update.py'))
+        archive.writestr('README.txt',git('show','HEAD:docs/RELEASE_0.9.4.md'))
+    (output/'SHA256SUMS.txt').write_text(''.join(f'{sha(p.read_bytes())}  {p.name}\n' for p in (source,update)),encoding='utf-8')
+    return update
+
+def verify(update):
+    with tempfile.TemporaryDirectory() as folder:
+        root=Path(folder);target=root/'installation';package=root/'package'
+        target.mkdir();package.mkdir()
+        with zipfile.ZipFile(io.BytesIO(git('archive','--format=zip',BASE))) as archive:archive.extractall(target)
+        with zipfile.ZipFile(update) as archive:archive.extractall(package)
+        preserved={'runs/demo/checkpoints/latest.pt':b'weights and optimizer',
+                   'runs/demo/checkpoints/best.pt':b'best weights','runs/demo/metrics.jsonl':b'prior metrics',
+                   'tactical_experiments/scaling/candidate.pt':b'candidate','benchmark/suite_v4.json':b'frozen suite',
+                   'config/python_path.txt':b'original cuda python','build/Release/chessai.exe':b'frozen engine'}
+        for name,data in preserved.items():
+            path=target/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+        import sys
+        cmd=[sys.executable,str(package/'apply_update.py'),'--target',str(target)]
+        preview=json.loads(subprocess.check_output(cmd,cwd=package,text=True,encoding='utf-8',env={**__import__('os').environ,'PYTHONUTF8':'1'}))
+        assert preview['files_to_update']
+        result=json.loads(subprocess.check_output([*cmd,'--apply'],cwd=package,text=True,encoding='utf-8',env={**__import__('os').environ,'PYTHONUTF8':'1'}))
+        assert result['mode']=='applied'
+        for row in json.loads((package/'manifest.json').read_text())['files']:
+            assert sha((target/row['path']).read_bytes())==row['sha256']
+        assert all((target/name).read_bytes()==data for name,data in preserved.items())
+        assert not apply(package,target)['files_to_update']
+        print(f'Verified {result["updated"]} source files; all {len(preserved)} local data fixtures unchanged.')
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('--verify',action='store_true');args=p.parse_args()
+    update=build(ROOT/'dist')
+    if args.verify:verify(update)
+    print(update)
+
+if __name__=='__main__':main()

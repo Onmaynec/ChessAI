@@ -10,6 +10,8 @@ import csv
 import errno
 from .analysis import summarize
 from neural.storage import tail_records, find_game, space_report
+from neural.workload import workload_busy, workload_lock, WorkloadBusy
+from chessai_version import project_version
 import io
 import json
 import os
@@ -214,6 +216,12 @@ class ResumeConfig(BaseModel):
     archive_every: int | None = Field(None,ge=0,le=1000)
 
 
+def ensure_workload_idle():
+    if (process_status()['active'] or agent_process_status()['active'] or
+            evaluation_status()['active'] or workload_busy(ROOT)):
+        raise HTTPException(409, 'An incompatible training/evaluation/maintenance job is active')
+
+
 def launch(run_id: str, cfg: dict, resume: bool = False):
     global active_proc, active_run, active_log
     status = process_status()
@@ -241,14 +249,13 @@ def launch(run_id: str, cfg: dict, resume: bool = False):
         if key in cfg:
             cmd.extend(["--" + flag, str(cfg[key])])
     if resume:
-        cmd.append("--resume")
+        cmd.extend(["--resume", "--clear-stop-request"])
     with training_mutation_lock, proc_lock:
         status = process_status()
         if status['active']:
             raise HTTPException(409, f"Training already running: {status['run']}")
+        ensure_workload_idle()
         path.mkdir(parents=True,exist_ok=True)
-        if resume:
-            (path / 'stop_requested').unlink(missing_ok=True)
         log = (path / 'console.log').open('a', encoding='utf-8')
         try:
             proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log,
@@ -355,10 +362,15 @@ def agents_train(run_id: str, profile: str, config: AgentTrainingConfig):
              '--epochs',str(config.epochs),'--max-rows',str(config.max_rows),
              '--teacher-depth',str(config.teacher_depth),'--batch-size',str(config.batch_size),
              '--lr',str(config.lr)]
-    with proc_lock:
+    with training_mutation_lock, proc_lock:
+        ensure_workload_idle()
         active_agent_log=(folder/'console.log').open('a',encoding='utf-8')
-        active_agent_proc=subprocess.Popen(cmd,cwd=ROOT,stdout=active_agent_log,
-                                           stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
+        try:
+            active_agent_proc=subprocess.Popen(cmd,cwd=ROOT,stdout=active_agent_log,
+                                               stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
+        except BaseException:
+            active_agent_log.close();active_agent_log=None
+            raise
         active_agent_run=run_id;active_agent_profile=profile
     return {'ok':True,'run':run_id,'profile':profile,'note':'Candidate appears only if holdout gate passes'}
 
@@ -385,7 +397,7 @@ def health():
             "python":sys.version.split()[0],
             "runs":len(sessions()), "process":process_status(),
             "local_only":True, "file_warnings":file_warnings(),
-            "version":(ROOT/'VERSION').read_text(encoding='utf-8').strip(),
+            "version":project_version(ROOT), "workload_busy":workload_busy(ROOT),
             "evaluation":evaluation_status()}
 
 
@@ -462,8 +474,12 @@ def compact_storage(run_id: str):
             raise HTTPException(409,'Run marked running. Verify trainer stopped; use offline tool after recovery.')
         from neural.storage import compact_run
         import torch
-        checkpoint=torch.load(path/'checkpoints/latest.pt',map_location='cpu',weights_only=True)
-        result=compact_run(path,committed=int(checkpoint['iteration']))
+        try:
+            with workload_lock(ROOT):
+                checkpoint=torch.load(path/'checkpoints/latest.pt',map_location='cpu',weights_only=True)
+                result=compact_run(path,committed=int(checkpoint['iteration']))
+        except WorkloadBusy as exc:
+            raise HTTPException(409,str(exc)) from exc
         return {'result':result,'space':space_report(path)}
 
 
@@ -616,7 +632,8 @@ def begin_evaluation(run_id: str, config: EvaluationConfig):
              '--opening-plies',str(config.opening_plies),'--seed',str(config.seed),
              '--suite',config.suite,
              '--output',str(target)]
-    with proc_lock:
+    with training_mutation_lock, proc_lock:
+        ensure_workload_idle()
         active_eval_log=(out/'evaluation.log').open('a',encoding='utf-8')
         try:
             active_eval=subprocess.Popen(command,cwd=ROOT,stdout=active_eval_log,
@@ -655,7 +672,8 @@ def evaluate_agent(run_id: str, profile: str):
              '--checkpoint',str(source.resolve()),'--reference',str(reference.resolve()),
              '--games','40','--max-plies','400','--opening-plies','8',
              '--suite','holdout','--output',str(output/name)]
-    with proc_lock:
+    with training_mutation_lock, proc_lock:
+        ensure_workload_idle()
         active_eval_log=(output/'evaluation.log').open('a',encoding='utf-8')
         try:
             active_eval=subprocess.Popen(command,cwd=ROOT,stdout=active_eval_log,
@@ -691,7 +709,8 @@ def begin_tournament(run_id: str, config: TournamentConfig):
              '--engine',str(default_engine()),'--output',str(folder/name),
              '--last',str(config.last),'--games',str(config.games),
              '--max-plies',str(config.max_plies),'--opening-plies',str(config.opening_plies)]
-    with proc_lock:
+    with training_mutation_lock, proc_lock:
+        ensure_workload_idle()
         active_eval_log=(folder/'evaluation.log').open('a',encoding='utf-8')
         try:
             active_eval=subprocess.Popen(command,cwd=ROOT,stdout=active_eval_log,

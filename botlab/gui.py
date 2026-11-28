@@ -4,6 +4,7 @@ No browser hooks, screen reading, credential handling or automatic clicks.
 Self-play training is started independently in existing Training Studio.
 """
 from __future__ import annotations
+from chessai_version import project_version
 
 import argparse
 import sys
@@ -31,7 +32,7 @@ class BotLabUI:
         self.session: BotLabSession | None = None
         self.selected = None
         self.last_record_path = None
-        root.title('Chess AI — Bot Lab · Chess.com computer only')
+        root.title('Chess AI — Bot Lab · Chess.com computer only · v'+project_version())
         root.geometry('1020x760')
         root.minsize(860, 690)
         root.configure(bg='#0d1117')
@@ -237,8 +238,8 @@ class BotLabUI:
         try:
             with request.urlopen('http://127.0.0.1:8765/api/health',timeout=4) as response:
                 health=json.load(response)
-            if health.get('version')!='0.7.0':
-                raise ValueError('На порту 8765 не запущена Training Studio v0.7.0')
+            if health.get('version')!=project_version():
+                raise ValueError('На порту 8765 запущена несовместимая Training Studio')
             reported=Path(health.get('engine_path','')).resolve()
             if reported != self.engine.resolve():
                 raise ValueError('На порту 8765 открыта другая установка Chess AI. Запусти Training Studio из той же папки, что Bot Lab.')
