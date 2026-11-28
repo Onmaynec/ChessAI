@@ -15,8 +15,10 @@ echo 6. Intelligence Benchmark
 echo 7. External Intelligence
 echo 8. Diagnostics
 echo 9. Checkpoint integrity audit
+echo A. Evaluation 2.0 / Benchmark V5
 echo 0. Exit
-choice /c 1234567890 /n /m "Select: "
+choice /c 1234567890A /n /m "Select: "
+if errorlevel 11 (call START_EVALUATION_2.bat & goto menu)
 if errorlevel 10 exit /b 0
 if errorlevel 9 goto audit
 if errorlevel 8 goto doctor

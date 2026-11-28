@@ -16,7 +16,7 @@ class UCI:
         self.cwd=exe.parent
         self.proc=subprocess.Popen([str(exe),*extra],cwd=exe.parent,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
-        self.lines=queue.Queue(maxsize=8192);self.tail=deque(maxlen=30);self.options={};self.name=None
+        self.lines=queue.Queue(maxsize=8192);self.tail=deque(maxlen=30);self.options={};self.applied_options={};self.name=None
         self.closed=threading.Event()
         def read():
             try:
@@ -62,20 +62,23 @@ class UCI:
             if not lo or not hi:raise ProtocolError('Malformed spin option')
             value=max(int(lo[1]),min(int(hi[1]),int(value)))
         if typ=='combo' and str(value) not in re.findall(r'\bvar (.*?)(?= var |$)',detail):raise ProtocolError('Unsupported '+name+': '+str(value))
-        self.send(f'setoption name {name} value {value}');return True
+        self.send(f'setoption name {name} value {value}');self.applied_options[name]=value;return True
     def ready(self,timeout=90):
         self.send('isready');list(self.until(lambda l:l=='readyok',timeout))
     def new_game(self):
         self.send('ucinewgame');self.ready()
-    def analyse(self,fen,legal,moves=(),movetime=2000,multipv=1):
+    def analyse(self,fen,legal,moves=(),movetime=2000,multipv=1,*,nodes=None,searchmoves=()):
         if not 50<=movetime<=60000 or not 1<=multipv<=5 or not legal or any(not MOVE.fullmatch(m) for m in [*legal,*moves]):
             raise ValueError('Invalid search budget, history or empty legal moves')
+        if nodes is not None and (type(nodes) is not int or not 1<=nodes<=100_000_000):raise ValueError('Invalid node budget')
+        if not set(searchmoves)<=set(legal):raise ValueError('Invalid root move restriction')
         if len(fen.split())!=6 or '\r' in fen or '\n' in fen:raise ValueError('Invalid FEN')
         if multipv>1:self.set_option('MultiPV',multipv)
         elif 'MultiPV' in self.options:self.set_option('MultiPV',1)
         self.ready()
         self.send('position fen '+fen+(' moves '+' '.join(moves) if moves else ''))
-        self.send(f'go movetime {movetime}')
+        self.send((f'go nodes {nodes}' if nodes is not None else f'go movetime {movetime}')+
+                  (' searchmoves '+' '.join(searchmoves) if searchmoves else ''))
         start=time.perf_counter();infos={};best=None
         try:
             for line in self.until(lambda l:l.startswith('bestmove '),movetime/1000+45):
@@ -89,11 +92,12 @@ class UCI:
                             'score':{'kind':score[1],'value':int(score[2]),'bound':'lower' if ' lowerbound' in line else 'upper' if ' upperbound' in line else 'exact'} if score else None,
                             'wdl':list(map(int,wdl.groups())) if wdl else None,'pv':pv}
                 elif line.startswith('bestmove '):best=line.split()[1]
-            if best not in legal:raise ProtocolError('Illegal or missing bestmove: '+str(best))
+            if best not in (searchmoves or legal):raise ProtocolError('Illegal or missing bestmove: '+str(best))
         except BaseException:
             self.close();raise
         return {'engine':self.name,'bestmove':best,'elapsed_ms':round((time.perf_counter()-start)*1000,2),
-                'lines':[infos[k] for k in sorted(infos)],'budget_ms':movetime}
+                'lines':[infos[k] for k in sorted(infos)],'budget_ms':movetime if nodes is None else None,
+                'budget_nodes':nodes}
     def close(self):
         self.closed.set()
         if self.proc.poll() is None:

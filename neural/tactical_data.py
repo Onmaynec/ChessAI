@@ -102,13 +102,20 @@ def label(bridge,engine,state,depth,mastery=False):
     return (accepted,category,best,tags,scores) if mastery else (accepted,category,best,tags)
 
 @exclusive_workload
-def generate(engine,out,count,depth,seed,attempts,validation_count=None,resume=False,mastery=False,scaling=False,exclude=()):
-    from benchmark.suite import load_suite
+def generate(engine,out,count,depth,seed,attempts,validation_count=None,resume=False,mastery=False,scaling=False,exclude=(),suite_hashes=None):
+    from benchmark.suite import frozen_suites
     validation_count=validation_count if validation_count is not None else max(2,round(count/6))
-    suite_dir=Path(__file__).resolve().parents[1]/'benchmark'
+    # An interrupted prior generation must use its own frozen suite list, not
+    # silently adopt V5 or reject a valid pre-V5 experiment.
+    journal=out/'generation_state.json'
+    recorded=suite_hashes
+    if resume and journal.is_file():
+        previous=json.loads(journal.read_text(encoding='utf-8'))['config']['suite_hashes']
+        if recorded is not None and previous!=recorded:
+            raise ValueError('Resume benchmark manifest mismatch')
+        recorded=previous
     forbidden=set();suite_hashes={}
-    for path in sorted(suite_dir.glob('suite_v*.json')):
-        payload,sha=load_suite(path)
+    for path,payload,sha in frozen_suites(recorded):
         suite_hashes[path.name]=sha
         forbidden.update(canonical(c['fen']) for c in payload['cases'])
     if not forbidden:raise ValueError('Benchmark exclusion set missing')

@@ -1,11 +1,11 @@
 # ChessAI
 
-[![Версия](https://img.shields.io/badge/version-0.9.4-black)](VERSION)
+[![Версия](https://img.shields.io/badge/version-0.9.5-black)](VERSION)
 [![Проверки](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml/badge.svg)](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml)
 
 Локальная исследовательская система: собственное шахматное ядро C++20, policy/value сеть PyTorch, PPO self-play, эксперименты тактического обучения и независимое сравнение моделей.
 
-**Foundation & Reliability v0.9.4** объединяет предыдущие интеграции Lab, Multi-Engine и каталога моделей. Это инженерный релиз, а не обещание повышения Elo.
+**Intelligence Evaluation 2.0 v0.9.5** — единая парная арена, раздельные индексы Policy/Hybrid, Benchmark V5 и сравнение отчётов в Lab. Это инфраструктура измерения силы, не обещание повышения Elo.
 
 ## Запуск Windows
 
@@ -25,9 +25,13 @@
 
 ## Обновление без потери прогресса
 
-**[Инструкция v0.9.4](docs/RELEASE_0.9.4.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, локальные настройки, контрольные выборки и CUDA-окружение.
+**[Инструкция v0.9.5](docs/RELEASE_0.9.5.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, локальные настройки, контрольные выборки и CUDA-окружение.
 
 Если идёт Tactical/Scaling эксперимент, старый бинарник C++ имеет зафиксированный SHA-256. Не пересобирайте и не заменяйте его до окончания эксперимента; сборка новой версии выполняется отдельно или позже.
+
+## Intelligence Evaluation 2.0
+
+Lab → Evaluation или START_EVALUATION_2.bat. Выбирайте модели Policy/Hybrid, C++ Core и установленные Stockfish/Lc0. Начинайте с режима «Только позиции V5» (28 диагностических заданий, 8 категорий). Парные матчи учитывают смену цветов; нарушенные лимиты и незавершённые пары не входят в рейтинг. Веса не меняются. [Методика, CLI, аудит и финальный набор](docs/EVALUATION_V2.md).
 
 ## Диагностика и восстановление
 

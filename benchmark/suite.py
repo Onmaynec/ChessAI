@@ -104,3 +104,50 @@ def audit_experience(run,cases):
     from neural.storage import archived_segments
     sources=archived_segments(run,'experience.jsonl')+[run/'experience.jsonl']
     return audit_sources(sources,cases,progress=lambda msg:print(msg,flush=True))
+
+
+def frozen_suites(recorded=None, folder=None):
+    """Read current libraries, or the exact set pinned by an earlier experiment.
+
+    V5 is additive: pre-0.9.5 experiments must keep their original exclusions
+    and byte hashes, including V4. All other additions, removals and edits are
+    still rejected. New datasets are pinned to the full current set.
+    """
+    folder = Path(folder) if folder is not None else SUITE_PATH.parent
+    paths = {p.name:p for p in sorted(folder.glob('suite_v*.json'))}
+    if recorded is not None:
+        if not isinstance(recorded,dict) or not recorded:
+            raise ValueError('Invalid frozen benchmark manifest')
+        missing = set(recorded)-set(paths)
+        extra = set(paths)-set(recorded)
+        if missing or extra-{'suite_v5.json'}:
+            raise ValueError('Frozen suite set changed; resume with original libraries')
+        paths = {name:paths[name] for name in sorted(recorded)}
+    result=[]
+    for name,path in paths.items():
+        data,sha=load_suite(path)
+        if recorded is not None and recorded[name]!=sha:
+            raise ValueError('Frozen suite changed: '+name)
+        result.append((path,data,sha))
+    if not result:
+        raise ValueError('Benchmark exclusion set missing')
+    return result
+
+
+def dataset_suites(dataset):
+    """Use a dataset's recorded benchmark exclusions when metadata is available."""
+    meta=Path(dataset).with_name('dataset_meta.json')
+    recorded=json.loads(meta.read_text(encoding='utf-8')).get('suite_hashes') if meta.is_file() else None
+    current=frozen_suites()
+    if recorded is None:
+        return current
+    if not isinstance(recorded,dict) or not recorded:
+        raise ValueError('Invalid frozen dataset benchmark manifest')
+    hashes={p.name:sha for p,_,sha in current}
+    if any(hashes.get(name)!=sha for name,sha in recorded.items()):
+        raise ValueError('Frozen dataset suite changed or missing')
+    # Older tactical datasets created before V4 were already checked against
+    # all locally known legacy libraries (V1–V4). Preserve that behavior and
+    # only exempt the newly introduced V5 when it was not pinned.
+    return [(p,data,sha) for p,data,sha in current
+            if p.name!='suite_v5.json' or p.name in recorded]

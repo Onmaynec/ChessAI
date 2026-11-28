@@ -16,12 +16,19 @@ def build(engine,out,exclude,count=500,depth=4,seed=9339127,attempts=100000):
     from neural.agent import START_FEN
     from neural.mastery import targeted_fen,quotas,validate_scores
     from neural.intelligence import SearchUnavailable
-    from .suite import load_suite
+    from .suite import frozen_suites
     target_path=Path(__file__).with_name('suite_v4.json')
     if target_path.exists():raise ValueError('V4 already frozen; never regenerate to improve results')
     forbidden=set();hashes={}
-    for p in sorted(Path(__file__).parent.glob('suite_v*.json')):
-        payload,h=load_suite(p);hashes[str(p.resolve())]=h;forbidden.update(canonical(r['fen']) for r in payload['cases'])
+    # Preserve the exact suite inputs when continuing an unfinished V4 build.
+    journal=out/'holdout_state.json'
+    recorded=None
+    if journal.is_file():
+        previous=json.loads(journal.read_text(encoding='utf-8'))['config']['excluded_hashes']
+        recorded={Path(p).name:h for p,h in previous.items()
+                  if Path(p).parent.resolve()==Path(__file__).parent.resolve() and Path(p).match('suite_v*.json')}
+    for p,payload,h in frozen_suites(recorded):
+        hashes[str(p.resolve())]=h;forbidden.update(canonical(r['fen']) for r in payload['cases'])
     if not exclude:raise ValueError('Prior training/replay files required')
     for p in exclude:
         hashes[str(p.resolve())]=hash_file(p)

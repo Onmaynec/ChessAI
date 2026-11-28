@@ -55,3 +55,10 @@ C++ — единственный источник легальности. Обу
 - Vision Qt ветка независима. Изменённая версия исходников не означает автоматически новую проверенную модель.
 
 [Обновление v0.9.4](RELEASE_0.9.4.md)
+
+## Intelligence Evaluation 2.0 (0.9.5)
+
+- `benchmark/arena.py` — read-only runner под OS-lock, загрузка frozen checkpoint, native UCI и внешних проверенных пакетов; paired round robin с replay истории, JSONL партий, отказ от рейтинга при нарушении целевого бюджета/fallback.
+- `benchmark/eval_v5.py` + suite_v5.json — валидация public diagnostic набора, точное доказательство мата и история повторов; отдельно пользовательский private_final. `benchmark/stats.py` — существующие paired Bradley–Terry и opening-block CI.
+- `dashboard/arena_api.py` и UI arena.js — whitelisted model IDs, общий процесс evaluation, отчёты в benchmark_reports/evaluation_v2, визуальное сравнение категорий.
+- Не изменены neural encoding, checkpoint schema, optimizer, legacy отчёты и наборы. Внешние движки не требуют импорта новых весов в ChessNet. [Подробная методика](EVALUATION_V2.md).

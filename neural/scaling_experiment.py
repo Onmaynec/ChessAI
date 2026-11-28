@@ -25,12 +25,11 @@ def prior_files(root):
     return sorted(set(root.rglob('dataset.jsonl'))|set(root.rglob('replay.jsonl')))
 
 def new_config(engine,source,reference,profile,seed,extra=()):
-    from benchmark.suite import load_suite
+    from benchmark.suite import frozen_suites
     source,reference,engine=(p.resolve() for p in (source,reference,engine))
     if not all(p.is_file() for p in (source,reference,engine)):raise ValueError('Missing input')
     if reference.parent.name!='checkpoints':raise ValueError('Reference must be a frozen run checkpoint for replay')
-    suites=Path(__file__).resolve().parents[1]/'benchmark'
-    hashes={p.name:load_suite(p)[1] for p in sorted(suites.glob('suite_v*.json'))}
+    hashes={p.name:sha for p,_,sha in frozen_suites()}
     if 'suite_v4.json' not in hashes:raise ValueError('Frozen V4 required')
     prior=sorted({p.resolve() for p in [*prior_files(ROOT),*extra]})
     if not prior:raise ValueError('Previous datasets/replay required')
@@ -41,16 +40,14 @@ def new_config(engine,source,reference,profile,seed,extra=()):
             'seed':seed,'lr':.0001,'patience':6}
 
 def verify_inputs(cfg,engine):
-    from benchmark.suite import load_suite
+    from benchmark.suite import frozen_suites
     if cfg.get('schema')!='scaling_experiment_v1':raise ValueError('Wrong experiment schema')
     if hash_file(engine)!=cfg['engine_sha256']:raise ValueError('Engine changed')
     for k in ('source','reference'):
         if hash_file(Path(cfg[k]))!=cfg[k+'_sha256']:raise ValueError(k+' changed')
     for p,h in cfg['excluded_hashes'].items():
         if hash_file(Path(p))!=h:raise ValueError('Previous dataset changed: '+p)
-    suites=Path(__file__).resolve().parents[1]/'benchmark'
-    if {p.name:load_suite(p)[1] for p in sorted(suites.glob('suite_v*.json'))}!=cfg['suite_hashes']:
-        raise ValueError('Frozen suite set changed; resume with original libraries')
+    frozen_suites(cfg['suite_hashes'])  # Allows only the known additive V5 library for pre-V5 experiments.
 
 @exclusive_workload
 def run(engine,out,cfg,attempts):
@@ -73,7 +70,7 @@ def run(engine,out,cfg,attempts):
             if m.get('scaling')!='family_v1':raise ValueError('Wrong dataset schema')
         else:
             generate(engine,data,cfg['count'],cfg['depth'],cfg['seed'],attempts,cfg['validation_count'],True,True,True,
-                     [Path(p) for p in cfg['excluded_hashes']])
+                     [Path(p) for p in cfg['excluded_hashes']],suite_hashes=cfg['suite_hashes'])
             m=json.loads(meta.read_text(encoding='utf-8'))
         rows=load_rows(path)
         families=verify_families(rows)

@@ -12,7 +12,7 @@ from .tactical_learning import atomic_json,experiment_lock
 def snapshot(run,dataset,out,engine,limit=512,scan=30000,seed=9322026,family_holdout=False):
     from neural.storage import archived_segments
     from neural.selfplay import ChessBridge
-    from benchmark.suite import load_suite
+    from benchmark.suite import dataset_suites
     if not 1<=limit<=5000 or not limit<=scan<=200000:raise ValueError('Invalid replay limits')
     out=out.resolve()
     if any(p.lower() in ('runs','models','checkpoints','config','.venv','.venv-cuda') for p in out.parts):
@@ -34,8 +34,8 @@ def snapshot(run,dataset,out,engine,limit=512,scan=30000,seed=9322026,family_hol
             from .scaling import family_id
             families={family_id(r['fen']) for r in rows if r['split']=='validation'}
         del rows
-        for suite in sorted((Path(__file__).resolve().parents[1]/'benchmark').glob('suite_v*.json')):
-            payload,_=load_suite(suite);forbidden.update(canonical(r['fen']) for r in payload['cases'])
+        for _,payload,_ in dataset_suites(dataset):
+            forbidden.update(canonical(r['fen']) for r in payload['cases'])
         sources=[run/'experience.jsonl',*reversed(archived_segments(run,'experience.jsonl'))]
         seen=set(forbidden);selected=[];scanned=0;eligible=0;bad=0;read_sources=[]
         rng=random.Random(seed)

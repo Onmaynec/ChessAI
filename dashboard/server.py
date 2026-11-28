@@ -762,6 +762,9 @@ def metrics_csv(run: str):
                     headers={"Content-Disposition": f'attachment; filename="{run}_metrics.csv"'})
 
 
+from dashboard.arena_api import register as register_arena
+register_arena(sys.modules[__name__])
+
 def main():
     p=argparse.ArgumentParser(description="ChessAI self-play training dashboard")
     p.add_argument("--host", default="127.0.0.1",help="Keep localhost unless remote access is configured securely")

@@ -55,3 +55,8 @@ BOT_LAB_INSTALL_ROOT.txt
 /node_modules/
 /test-results/
 /playwright-report/
+
+# Private final benchmark suites must not be committed.
+/benchmark/private*.json
+/benchmark/private/
+/private_holdout/

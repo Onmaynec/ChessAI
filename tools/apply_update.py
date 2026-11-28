@@ -1,4 +1,4 @@
-"""Standalone manifest-verified updater for an existing 0.9.3.4 installation.
+"""Standalone manifest-verified updater for an existing supported installation.
 Only changed tracked source files; never training data or a compiled engine.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def allowed(name):
     blocked={'runs','tactical_experiments','benchmark_reports','models','config','external_engines',
              'model_catalog_sessions','build','dist','.git','.venv','.venv-cuda','output',
              'patch_backups','migration_reports','.local-upgrade-backups'}
-    return bool(p.parts and p.parts[0] not in blocked and p.suffix.lower() not in
+    return bool(p.parts and not (p.parts[0]=='benchmark' and ('private' in p.name.lower() or p.name=='suite_v4.json')) and p.parts[0] not in blocked and p.suffix.lower() not in
                 ('.pt','.pth','.ckpt','.exe','.jsonl','.gz','.log','.zip'))
 
 def preflight(package, target):
@@ -73,6 +73,7 @@ def apply(package,target,*,apply_changes=False):
     report={'version':manifest['version'],'files_to_update':[r[0] for r in rows],'mode':'preview'}
     if not apply_changes or not rows:return report
     # Load the new workload module from the checked payload, including on old installations.
+    sys.path.insert(0,str(target))
     sys.path.insert(0,str(package/'payload'))
     from neural.workload import workload_lock
     with workload_lock(target):

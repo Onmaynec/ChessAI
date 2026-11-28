@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>Chess AI Lab · Research Workspace</title>
-<link rel="stylesheet" href="/static/styles.css?v=renaissance-integrated">
+<link rel="stylesheet" href="/static/styles.css?v=0.9.5">
 </head>
 <body><a class="skip-link" href="#main-workspace">К рабочей области</a>
 <div class="shell">
@@ -91,7 +91,30 @@
         
         
       </section>
-      <section class="screen hidden" id="screen-evaluation" aria-labelledby="heading-evaluation"><div class="page-heading"><div><div class="eyebrow">RESEARCH / EVALUATION</div><h1 id="heading-evaluation" tabindex="-1">Evaluation</h1><p class="lead">Независимые проверки, условия экспериментов и сравнение checkpoint.</p></div></div><div class="research-grid"><section class="panel"><div class="panel-header"><div><div class="section-eyebrow">EVALUATION 2.0 / РАЗНЫЕ ДЕБЮТЫ</div><h2>Парные матчи против эталона</h2></div></div>
+      <section class="screen hidden" id="screen-evaluation" aria-labelledby="heading-evaluation"><div class="page-heading"><div><div class="eyebrow">RESEARCH / EVALUATION</div><h1 id="heading-evaluation" tabindex="-1">Evaluation</h1><p class="lead">Независимые проверки, условия экспериментов и сравнение checkpoint.</p></div></div><section class="panel arena-panel" aria-labelledby="arena-heading">
+<div class="panel-header"><div><div class="section-eyebrow">V0.9.5 / INTELLIGENCE EVALUATION 2.0</div><h2 id="arena-heading">Единая арена · Benchmark V5</h2></div><button type="button" class="button subtle" id="arena-refresh">Обновить</button></div>
+<div class="arena-body">
+<p class="analysis-help">ChessNet Policy, Hybrid, C++ Core, Stockfish и Lc0. Парные цвета, общий целевой лимит времени на ход. Сравнение по завершённым парам без нарушений; рейтинги Policy и Hybrid раздельны. Веса не меняются.</p>
+<div id="arena-options-state" aria-live="polite" class="subtle-count">Загрузка участников…</div>
+<div id="arena-agents" class="arena-agents"></div>
+<button type="button" class="button subtle" id="arena-add">+ Участник</button>
+<div class="form-grid arena-form">
+<label>Дебютных пар<input id="arena-pairs" type="number" min="1" max="50" value="2"></label>
+<label>Лимит полуходов<input id="arena-plies" type="number" min="2" max="800" value="80"></label>
+<label>Цель, мс / ход<input id="arena-ms" type="number" min="100" max="15000" value="1000"></label>
+<label>Hybrid depth<input id="arena-depth" type="number" min="1" max="3" value="2"></label>
+<label>CPU threads<input id="arena-threads" type="number" min="1" max="8" value="2"></label>
+<label>Seed<input id="arena-seed" type="number" min="0" max="2147483647" value="9102026"></label>
+<label>Устройство ChessNet<select id="arena-device"><option value="auto">Auto</option><option value="cpu">CPU</option><option value="cuda">CUDA</option></select></label>
+<label>Оценка потерь<select id="arena-teacher"><option value="none">Без внешнего эталона</option><option value="stockfish">Stockfish · 50 000 nodes</option></select></label>
+</div>
+<label class="arena-check"><input type="checkbox" id="arena-positions"> Только позиции V5 (без матчей)</label>
+<label class="arena-check"><input type="checkbox" id="arena-skip-audit"> Пропустить аудит (только диагностика)</label>
+<p id="arena-plan" class="analysis-help"></p>
+<div class="arena-actions"><button type="button" class="button primary" id="arena-start" disabled>▶ Запустить Evaluation 2.0</button><button type="button" class="button subtle" id="arena-stop" disabled>Остановить арену</button><span class="subtle-count" id="arena-progress" aria-live="polite">Нет данных</span></div>
+<details class="arena-log"><summary>Журнал текущей арены</summary><pre id="arena-log">Нет данных</pre></details>
+</div><div class="arena-body arena-results"><div class="eval-toolbar"><label for="arena-report">Отчёт V5</label><select id="arena-report"><option value="">Нет отчётов</option></select><label for="arena-compare">Сравнить</label><select id="arena-compare"><option value="">Нет</option></select></div><div id="arena-detail">Выберите отчёт.</div><div id="arena-comparison"></div></div>
+</section><div class="research-grid"><section class="panel"><div class="panel-header"><div><div class="section-eyebrow">LEGACY / ПАРНЫЕ МАТЧИ</div><h2>Парные матчи против эталона</h2></div></div>
         <div class="form-grid"><label>Партий<input type="number" id="eval-games" min="8" max="500" step="2" value="40"></label><label>Полуходов / партия<input type="number" id="eval-plies" min="20" max="1500" value="400"></label><label>Дебютных полуходов<input type="number" id="eval-openings" min="0" max="16" value="8"></label><label>Соперник<select id="eval-opponent"><option value="baseline">Исходная v0.2</option><option value="best">Лучший сохранённый checkpoint</option></select></label><label>Набор проверочных дебютов<select id="eval-suite"><option value="holdout">Отложенный набор (holdout)</option><option value="selection">Набор отбора (selection)</option></select></label></div>
         <button class="button primary" id="start-evaluation">▶ Запустить Evaluation</button><button class="button subtle" id="start-tournament">Сравнить 8 checkpoint</button><span class="subtle-count" id="eval-live">Матчи не запущены</span><div id="tournament-ranking" class="diagnostic-list"></div>
         <p class="analysis-help">По умолчанию Evaluation использует независимый от отбора seed-набор holdout. Одинаковые дебютные позиции обыгрываются двумя партиями со сменой цветов. Отчёт содержит уникальность партий. Это не рейтинг Elo.</p></section>
@@ -120,5 +143,5 @@
 <dialog class="action-dialog" id="resume-dialog" aria-labelledby="resume-title"><form id="resume-form"><div class="modal-head"><div><div class="eyebrow">TRAINING / RESUME</div><h2 id="resume-title">Продолжить обучение</h2></div><button class="icon-button" type="button" id="resume-close" aria-label="Закрыть">×</button></div><div class="modal-body"><p class="modal-desc" id="resume-context"></p><div class="form-grid"><label>Дополнительных итераций<input id="resume-iterations" type="number" min="1" max="100000" value="10" required></label><label>Лимит полуходов<input id="resume-plies" type="number" min="8" max="1500" required></label><label>Дебютных полуходов<input id="resume-openings" type="number" min="0" max="16" required></label><label>Параллельных партий<input id="resume-parallel" type="number" min="1" max="64" required></label><label>CPU-процессов<input id="resume-workers" type="number" min="1" max="8" required></label></div><p class="modal-desc">Продолжение восстанавливает существующий checkpoint. Новая сессия не создаётся.</p><p id="resume-error" class="error-text" role="alert"></p></div><div class="modal-foot"><button class="button subtle" type="button" id="resume-cancel">Отмена</button><button class="button primary" id="resume-submit" type="submit">Продолжить</button></div></form></dialog>
 <dialog class="action-dialog" id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog"><div class="modal-head"><h2 id="confirm-title">Подтверждение действия</h2></div><div class="modal-body"><p id="confirm-message"></p></div><div class="modal-foot"><button class="button subtle" value="cancel" autofocus>Отмена</button><button class="button danger" value="confirm">Подтвердить</button></div></form></dialog>
 <dialog id="command-dialog" class="command-dialog" aria-labelledby="command-title"><div class="modal-head"><h2 id="command-title">Командное меню</h2><button class="icon-button" id="command-close" aria-label="Закрыть">×</button></div><div class="modal-body"><input id="command-search" type="search" placeholder="Раздел или действие…" aria-label="Поиск раздела"><div id="command-results" aria-label="Результаты"></div><p class="command-hint">↑ ↓ выбор · Enter открыть · Esc закрыть</p></div></dialog><div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
-<script src="/static/analytics.js?v=1" defer></script><script src="/static/ux.js?v=1" defer></script><script src="/static/reliability.js?v=1" defer></script><script src="/static/app.js?v=renaissance-integrated" defer></script>
+<script src="/static/analytics.js?v=1" defer></script><script src="/static/ux.js?v=1" defer></script><script src="/static/reliability.js?v=1" defer></script><script src="/static/app.js?v=0.9.5" defer></script><script src="/static/arena.js?v=0.9.5" defer></script>
 </body></html>

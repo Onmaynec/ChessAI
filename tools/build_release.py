@@ -12,36 +12,40 @@ import zipfile
 from chessai_version import ROOT
 from tools.apply_update import allowed, apply, sha
 
-BASE='be1663795d46d7d842a9153873ac36af2f5901a7'
+BASELINES={
+    '0.9.4':'be1663795d46d7d842a9153873ac36af2f5901a7',
+    '0.9.5':'9fac2cd1178e715c2fe2add054135522fb0ca0cd',
+}
 
 def git(*args):
     return subprocess.check_output(['git','-C',str(ROOT),*args])
 
 def build(output):
     version=git('show','HEAD:VERSION').decode().strip()
-    if version!='0.9.4':raise ValueError('Only the 0.9.4 update baseline is supported')
+    if version not in BASELINES:raise ValueError('No verified update baseline for '+version)
+    base_commit=BASELINES[version]
     revision=git('rev-parse','HEAD').decode().strip()
-    if subprocess.call(['git','-C',str(ROOT),'merge-base','--is-ancestor',BASE,revision]):
+    if subprocess.call(['git','-C',str(ROOT),'merge-base','--is-ancestor',base_commit,revision]):
         raise ValueError('Update must descend from the verified baseline')
     output.mkdir(exist_ok=True,parents=True)
     source=output/f'ChessAI-v{version}-source.zip'
     source.write_bytes(git('archive','--format=zip','--prefix=ChessAI/','HEAD'))
     update=output/f'ChessAI-v{version}-update.zip'
-    manifest={'schema':'chessai_update_v1','base_commit':BASE,'commit':revision,
-              'base_version':git('show',BASE+':VERSION').decode().strip(),'version':version,'files':[]}
-    changes=git('diff','--name-status','--no-renames',BASE,'HEAD').decode().splitlines()
+    manifest={'schema':'chessai_update_v1','base_commit':base_commit,'commit':revision,
+              'base_version':git('show',base_commit+':VERSION').decode().strip(),'version':version,'files':[]}
+    changes=git('diff','--name-status','--no-renames',base_commit,'HEAD').decode().splitlines()
     with zipfile.ZipFile(update,'w',zipfile.ZIP_DEFLATED) as archive:
         for line in changes:
             status,name=line.split('\t',1)
             if status not in ('A','M') or not allowed(name):
                 raise ValueError(f'Unsupported change in update package: {line}')
             data=git('show','HEAD:'+name)
-            base=git('show',BASE+':'+name) if status=='M' else None
+            base=git('show',base_commit+':'+name) if status=='M' else None
             manifest['files'].append({'path':name,'sha256':sha(data),'base_sha256':sha(base) if base is not None else None})
             archive.writestr('payload/'+name,data)
         archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
         archive.writestr('apply_update.py',git('show','HEAD:tools/apply_update.py'))
-        archive.writestr('README.txt',git('show','HEAD:docs/RELEASE_0.9.4.md'))
+        archive.writestr('README.txt',git('show',f'HEAD:docs/RELEASE_{version}.md'))
     (output/'SHA256SUMS.txt').write_text(''.join(f'{sha(p.read_bytes())}  {p.name}\n' for p in (source,update)),encoding='utf-8')
     return update
 
@@ -49,12 +53,16 @@ def verify(update):
     with tempfile.TemporaryDirectory() as folder:
         root=Path(folder);target=root/'installation';package=root/'package'
         target.mkdir();package.mkdir()
-        with zipfile.ZipFile(io.BytesIO(git('archive','--format=zip',BASE))) as archive:archive.extractall(target)
         with zipfile.ZipFile(update) as archive:archive.extractall(package)
+        manifest=json.loads((package/'manifest.json').read_text(encoding='utf-8'))
+        with zipfile.ZipFile(io.BytesIO(git('archive','--format=zip',manifest['base_commit']))) as archive:archive.extractall(target)
         preserved={'runs/demo/checkpoints/latest.pt':b'weights and optimizer',
                    'runs/demo/checkpoints/best.pt':b'best weights','runs/demo/metrics.jsonl':b'prior metrics',
                    'tactical_experiments/scaling/candidate.pt':b'candidate','benchmark/suite_v4.json':b'frozen suite',
-                   'config/python_path.txt':b'original cuda python','build/Release/chessai.exe':b'frozen engine'}
+                   'config/python_path.txt':b'original cuda python','build/Release/chessai.exe':b'frozen engine',
+                   'benchmark_reports/evaluation_v2/arena_old/report.json':b'prior report',
+                   'models/neural_best.pt':b'baseline model',
+                   'benchmark/private_final.json':b'private suite'}
         for name,data in preserved.items():
             path=target/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         import sys

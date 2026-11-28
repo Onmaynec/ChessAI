@@ -12,10 +12,10 @@ from .tactical_learning import atomic_json, experiment_lock, move_metrics, aggre
 from .mastery import soft_targets,validate_scores,transform_row,curriculum_indices,eligible_candidate
 
 def load_rows(path):
-    from benchmark.suite import load_suite
+    from benchmark.suite import dataset_suites
     forbidden=set()
-    for suite in (Path(__file__).resolve().parents[1]/'benchmark').glob('suite_v*.json'):
-        payload,_=load_suite(suite);forbidden.update(canonical(c['fen']) for c in payload['cases'])
+    for _,payload,_ in dataset_suites(path):
+        forbidden.update(canonical(c['fen']) for c in payload['cases'])
     if not forbidden:raise ValueError('Benchmark exclusion set missing')
     rows={'train':[],'validation':[]};seen=set(forbidden);sources=set()
     for line in path.read_text(encoding='utf-8').splitlines():
@@ -64,9 +64,9 @@ def train_locked(source,dataset,out,engine,epochs,batch,lr,device,seed,patience,
             raise ValueError('Replay metadata mismatch')
         replay_rows=[json.loads(l) for l in replay.read_text(encoding='utf-8').splitlines()]
         forbidden={canonical(r['fen']) for group in rows.values() for r in group}
-        from benchmark.suite import load_suite
-        for path in (Path(__file__).resolve().parents[1]/'benchmark').glob('suite_v*.json'):
-            payload,_=load_suite(path);forbidden.update(canonical(r['fen']) for r in payload['cases'])
+        from benchmark.suite import dataset_suites
+        for _,payload,_ in dataset_suites(dataset):
+            forbidden.update(canonical(r['fen']) for r in payload['cases'])
         if scaling is not None:
             val_families={r['family_id'] for r in rows['validation']}
             if any(scaling_lib.family_id(r['fen']) in val_families for r in replay_rows):raise ValueError('Replay family overlap')
