@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 
 class ArenaAgent(BaseModel):
-    kind: Literal['policy','hybrid','core','stockfish','lc0']
+    kind: Literal['policy','hybrid','mcts','core','stockfish','lc0']
     model_id: str | None = Field(None,max_length=500)
 
 
@@ -25,6 +25,9 @@ class ArenaConfig(BaseModel):
     max_plies: int = Field(80,ge=2,le=800)
     move_ms: int = Field(1000,ge=100,le=15000)
     depth: int = Field(2,ge=1,le=3)
+    mcts_simulations: int = Field(256,ge=1,le=100000)
+    mcts_batch: int = Field(16,ge=1,le=64)
+    mcts_max_nodes: int = Field(4096,ge=256,le=32768)
     threads: int = Field(2,ge=1,le=8)
     seed: int = Field(9102026,ge=0,le=2147483647)
     device: Literal['cpu','cuda','auto'] = 'auto'
@@ -60,6 +63,14 @@ def register(server):
     def folder():
         return server.ROOT/'benchmark_reports'/'evaluation_v2'
 
+    def arena_engine():
+        # Evaluation can use a separate candidate; do not switch the training core.
+        from chessai_version import project_version
+        stamp = project_version().replace('.', '')
+        folder = server.ROOT / ('build-search-' + stamp)
+        candidates = [folder/'Release'/'chessai.exe', folder/'chessai.exe'] if os.name=='nt' else [folder/'chessai']
+        return next((p for p in candidates if p.is_file()), server.default_engine())
+
     @app.get('/api/arena/options')
     def arena_options():
         return options(server.ROOT)
@@ -86,7 +97,7 @@ def register(server):
         return {'reports':rows,'process':process,'log':log,
                 'busy':server.workload_busy(server.ROOT) or server.process_status()['active'] or
                        server.agent_process_status()['active'] or process['active'],
-                'engine_ready':server.default_engine().is_file()}
+                'engine_ready':arena_engine().is_file()}
 
     def lookup(name):
         target=folder()/name
@@ -132,7 +143,8 @@ def register(server):
     def arena_start(config: ArenaConfig):
         if len(config.agents)<2 and not config.positions_only:
             raise HTTPException(422,'Arena requires at least two agents')
-        if not server.default_engine().is_file():
+        engine=arena_engine()
+        if not engine.is_file():
             raise HTTPException(409,'Chess core is not built')
         with server.training_mutation_lock,server.proc_lock:
             server.ensure_workload_idle()
@@ -148,7 +160,7 @@ def register(server):
                     raise HTTPException(422,'Duplicate agent')
                 seen.add(entry)
                 name=f'{agent.kind}_{i}'
-                if agent.kind in ('policy','hybrid'):
+                if agent.kind in ('policy','hybrid','mcts'):
                     if agent.model_id not in models:
                         raise HTTPException(422,'Select a registered checkpoint')
                     path=(server.ROOT/agent.model_id).resolve()
@@ -164,10 +176,11 @@ def register(server):
                 args.extend(['--agent',spec])
             root=folder();root.mkdir(parents=True,exist_ok=True)
             name='arena_'+datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')+'_'+os.urandom(4).hex()
-            cmd=[sys.executable,'-m','benchmark.arena','--engine',str(server.default_engine()),
+            cmd=[sys.executable,'-m','benchmark.arena','--engine',str(engine),
                  '--output',str(root/name),'--pairs',str(config.pairs),'--max-plies',str(config.max_plies),
                  '--move-ms',str(config.move_ms),'--depth',str(config.depth),'--threads',str(config.threads),
-                 '--seed',str(config.seed),'--device',config.device,'--teacher',config.teacher,*args]
+                 '--mcts-simulations',str(config.mcts_simulations),'--mcts-batch',str(config.mcts_batch),
+                 '--mcts-max-nodes',str(config.mcts_max_nodes),'--seed',str(config.seed),'--device',config.device,'--teacher',config.teacher,*args]
             if config.positions_only:cmd.append('--positions-only')
             if config.skip_audit:cmd.append('--skip-audit')
             log=(root/(name+'.log')).open('x',encoding='utf-8')

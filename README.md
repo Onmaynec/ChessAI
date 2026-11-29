@@ -1,13 +1,17 @@
 # ChessAI
 
-[![Версия](https://img.shields.io/badge/version-0.9.7-black)](VERSION)
+[![Версия](https://img.shields.io/badge/version-0.9.8-black)](VERSION)
 [![Проверки](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml/badge.svg)](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml)
 
 Локальная исследовательская система: собственное шахматное ядро C++20, policy/value сеть PyTorch, PPO self-play, эксперименты тактического обучения и независимое сравнение моделей.
 
+**Neural Search Revolution v0.9.8** — отдельный экспериментальный MCTS/PUCT: ChessNet policy/value, пакетная оценка листьев на CPU/CUDA, дерево с полной историей, доказанные исходы и сравнение в Arena. [Методика и запуск](docs/NEURAL_MCTS.md).
+
 **Neural Data Factory v0.9.7** — параллельная генерация и разметка всех легальных ходов, транзакционное возобновление, квоты навыков, независимая проверка train/validation и исключение известных контрольных позиций и семейств. Обучение и веса не меняются автоматически.
 
 ## Запуск Windows
+
+Neural MCTS: пункт C в START_CHESSAI.bat или START_NEURAL_MCTS.bat; сравнение в Lab → Evaluation. Для нового ядра создайте отдельный build-search-098 через scripts/BUILD_CURRENT_CORE_WINDOWS.bat, не пересобирая замороженный build.
 
 1. Установите Python 3.11+, CMake и C++ Build Tools. Для CUDA используйте совместимый PyTorch и уже настроенную Python-среду; не переустанавливайте её при каждом обновлении.
 2. Запустите `START_CHESSAI.bat` — единый менеджер. Все прежние START_*.bat и scripts/*.bat остаются доступными.
@@ -25,7 +29,7 @@
 
 ## Обновление без потери прогресса
 
-**[Инструкция v0.9.7](docs/RELEASE_0.9.7.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, data_factory/, локальные настройки, контрольные выборки и CUDA-окружение.
+**[Инструкция v0.9.8](docs/RELEASE_0.9.8.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, data_factory/, локальные настройки, контрольные выборки и CUDA-окружение.
 
 Если идёт Tactical/Scaling эксперимент, старый бинарник C++ имеет зафиксированный SHA-256. Не пересобирайте и не заменяйте его до окончания эксперимента; сборка новой версии выполняется отдельно или позже.
 

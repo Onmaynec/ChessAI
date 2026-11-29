@@ -17,8 +17,10 @@ echo 8. Diagnostics
 echo 9. Checkpoint integrity audit
 echo A. Evaluation 2.0 / Benchmark V5
 echo B. Neural Data Factory
+echo C. Neural MCTS ^(Experimental^)
 echo 0. Exit
-choice /c 1234567890AB /n /m "Select: "
+choice /c 1234567890ABC /n /m "Select: "
+if errorlevel 13 (call START_NEURAL_MCTS.bat & goto menu)
 if errorlevel 12 (call START_DATA_FACTORY.bat & goto menu)
 if errorlevel 11 (call START_EVALUATION_2.bat & goto menu)
 if errorlevel 10 exit /b 0

@@ -94,7 +94,7 @@
       <section class="screen hidden" id="screen-evaluation" aria-labelledby="heading-evaluation"><div class="page-heading"><div><div class="eyebrow">RESEARCH / EVALUATION</div><h1 id="heading-evaluation" tabindex="-1">Evaluation</h1><p class="lead">Независимые проверки, условия экспериментов и сравнение checkpoint.</p></div></div><section class="panel arena-panel" aria-labelledby="arena-heading">
 <div class="panel-header"><div><div class="section-eyebrow">V0.9.5 / INTELLIGENCE EVALUATION 2.0</div><h2 id="arena-heading">Единая арена · Benchmark V5</h2></div><button type="button" class="button subtle" id="arena-refresh">Обновить</button></div>
 <div class="arena-body">
-<p class="analysis-help">ChessNet Policy, Hybrid, C++ Core, Stockfish и Lc0. Парные цвета, общий целевой лимит времени на ход. Сравнение по завершённым парам без нарушений; рейтинги Policy и Hybrid раздельны. Веса не меняются.</p>
+<p class="analysis-help">ChessNet Policy, Hybrid, экспериментальный Neural MCTS, C++ Core, Stockfish и Lc0. Парные цвета, общий целевой лимит времени на ход. Сравнение по завершённым парам без нарушений; индексы Policy, Hybrid и MCTS раздельны. Веса не меняются.</p>
 <div id="arena-options-state" aria-live="polite" class="subtle-count">Загрузка участников…</div>
 <div id="arena-agents" class="arena-agents"></div>
 <button type="button" class="button subtle" id="arena-add">+ Участник</button>
@@ -103,6 +103,12 @@
 <label>Лимит полуходов<input id="arena-plies" type="number" min="2" max="800" value="80"></label>
 <label>Цель, мс / ход<input id="arena-ms" type="number" min="100" max="15000" value="1000"></label>
 <label>Hybrid depth<input id="arena-depth" type="number" min="1" max="3" value="2"></label>
+<div id="arena-mcts-settings" hidden>
+<label>MCTS simulations<input id="arena-mcts-simulations" type="number" min="1" max="100000" value="256"></label>
+<label>MCTS batch<input id="arena-mcts-batch" type="number" min="1" max="64" value="16"></label>
+<label>MCTS tree nodes<input id="arena-mcts-nodes" type="number" min="256" max="32768" value="4096"></label>
+<small>Мягкий лимит времени: полный обзор корня и текущий batch могут занять больше времени.</small>
+</div>
 <label>CPU threads<input id="arena-threads" type="number" min="1" max="8" value="2"></label>
 <label>Seed<input id="arena-seed" type="number" min="0" max="2147483647" value="9102026"></label>
 <label>Устройство ChessNet<select id="arena-device"><option value="auto">Auto</option><option value="cpu">CPU</option><option value="cuda">CUDA</option></select></label>

@@ -25,7 +25,7 @@ from .eval_v5 import PUBLIC_SUITE, validate_suite, category_metrics
 from .stats import paired_rows, percentile, rating_report, score, summary
 from .suite import signature
 
-KINDS = ('policy', 'hybrid', 'core', 'stockfish', 'lc0')
+KINDS = ('policy', 'hybrid', 'mcts', 'core', 'stockfish', 'lc0')
 SCHEMA = 'intelligence_evaluation_v2'
 
 
@@ -40,9 +40,9 @@ def parse_spec(raw):
     name, sep, value = raw.partition('=')
     kind, colon, path = value.partition(':')
     if not sep or not re.fullmatch(r'[A-Za-z0-9_.-]{1,48}', name) or kind not in KINDS:
-        raise ValueError('Expected NAME=policy:CHECKPOINT, hybrid:CHECKPOINT, core[:EXECUTABLE], stockfish or lc0')
-    if (kind in ('policy','hybrid') and not path) or (colon and (not path or kind not in ('policy','hybrid','core'))):
-        raise ValueError('Specify a checkpoint for policy/hybrid or an optional trusted executable for core')
+        raise ValueError('Expected NAME=policy:CHECKPOINT, hybrid:CHECKPOINT, mcts:CHECKPOINT, core[:EXECUTABLE], stockfish or lc0')
+    if (kind in ('policy','hybrid','mcts') and not path) or (colon and (not path or kind not in ('policy','hybrid','mcts','core'))):
+        raise ValueError('Specify a checkpoint for policy/hybrid/mcts or an optional trusted executable for core')
     return {'name': name, 'kind': kind, 'checkpoint': Path(path).resolve() if path and kind!='core' else None,
             'executable': Path(path).resolve() if path and kind=='core' else None}
 
@@ -145,9 +145,10 @@ class Player:
         self.bridge = bridge
         self.model = None
         self.uci = None
+        self.mcts = None
         self.identity = {'kind':self.kind, 'name':self.name,
                          'budget_ms':args.move_ms, 'grace_ms':grace_ms(args.move_ms)}
-        if self.kind in ('policy','hybrid'):
+        if self.kind in ('policy','hybrid','mcts'):
             path = spec['checkpoint']
             self.identity.update(checkpoint=file_identity(path), device=args.device,
                                  torch_threads=torch.get_num_threads())
@@ -159,6 +160,12 @@ class Player:
                                  hybrid_depth=args.depth if self.kind=='hybrid' else None,
                                  hybrid_style='balanced' if self.kind=='hybrid' else None,
                                  repertoire='standard' if self.kind=='hybrid' else None)
+            if self.kind == 'mcts':
+                from neural.mcts import Config, Session
+                config = Config(args.mcts_batch, args.mcts_max_nodes, args.mcts_max_depth, args.mcts_cpuct)
+                self.mcts = stack.enter_context(Session(args.engine, self.model, config))
+                self.identity.update(work='batched PUCT', mcts={**vars(config),
+                    'simulations':args.mcts_simulations, 'backend':self.mcts.backend})
             self.check_unchanged()
         elif self.kind == 'core':
             exe = spec.get('executable') or args.engine
@@ -193,6 +200,8 @@ class Player:
                 raise RuntimeError('External engine changed: '+self.name)
 
     def reset(self):
+        if self.mcts:
+            self.mcts.reset()
         if self.uci:
             self.uci.new_game()
 
@@ -216,6 +225,11 @@ class Player:
                 ranks, value = rank(self.model,state['fen'],state['legal_moves'])
                 move = ranks[0][0]
                 detail = {'mode':'policy','value':value,'top3':ranks[:3]}
+            elif self.mcts:
+                detail = self.mcts.search(initial, moves, simulations=self.args.mcts_simulations,
+                    movetime_ms=self.args.move_ms, expected=state)
+                move = detail['best_move']
+                detail['mode'] = 'mcts'
             else:
                 move, _, detail = choose_move(self.model,state,self.bridge,self.args.engine,
                     depth=self.args.depth,deep_depth=None,history_moves=moves,history_fens=fens,
@@ -362,6 +376,7 @@ def aggregate(specs, games, seed):
     valid = [g for g in games if (g['a'],g['b'],g['opening']) not in invalid]
     groups = {'policy':[s['name'] for s in specs if s['kind']=='policy'],
               'hybrid':[s['name'] for s in specs if s['kind']=='hybrid'],
+              'mcts':[s['name'] for s in specs if s['kind']=='mcts'],
               'mixed':names}
     ratings = {}
     for group, members in groups.items():
@@ -448,6 +463,11 @@ def main(argv=None):
     p.add_argument('--max-plies',type=int,default=240)
     p.add_argument('--move-ms',type=int,default=1000)
     p.add_argument('--depth',type=int,default=2)
+    p.add_argument('--mcts-simulations',type=int,default=256)
+    p.add_argument('--mcts-batch',type=int,default=16)
+    p.add_argument('--mcts-max-nodes',type=int,default=4096)
+    p.add_argument('--mcts-max-depth',type=int,default=64)
+    p.add_argument('--mcts-cpuct',type=float,default=1.5)
     p.add_argument('--threads',type=int,default=2)
     p.add_argument('--core-threads',type=int,default=1,help='C++ core search threads (experimental above 1)')
     p.add_argument('--device',choices=['cpu','cuda','auto'],default='auto')
@@ -463,7 +483,14 @@ def main(argv=None):
             and 1<=args.depth<=3 and 1<=args.threads<=8 and 1<=args.core_threads<=8 and 100<=args.teacher_nodes<=1_000_000):
         p.error('Invalid evaluation budget')
     import torch
+    from neural.mcts import Config
     from neural.selfplay import ChessBridge
+    try:
+        Config(args.mcts_batch,args.mcts_max_nodes,args.mcts_max_depth,args.mcts_cpuct)
+        if not 1<=args.mcts_simulations<=100000:
+            raise ValueError('Invalid MCTS simulations')
+    except ValueError as exc:
+        p.error(str(exc))
     args.device = 'cuda' if args.device=='auto' and torch.cuda.is_available() else 'cpu' if args.device=='auto' else args.device
     if not 0<=args.seed<=2147483647:
         p.error('Invalid seed')
@@ -500,12 +527,14 @@ def main(argv=None):
               'settings':{'seed':args.seed,'pairs':args.pairs,'max_plies':args.max_plies,'move_ms':args.move_ms,
                           'grace_ms':grace_ms(args.move_ms),'hybrid_depth':args.depth,'threads':args.threads,'core_threads':args.core_threads,
                           'device':args.device,'teacher':args.teacher,'teacher_nodes':args.teacher_nodes,
-                          'positions_only':args.positions_only},
+                          'positions_only':args.positions_only,'mcts_simulations':args.mcts_simulations,
+                          'mcts_batch':args.mcts_batch,'mcts_max_nodes':args.mcts_max_nodes,
+                          'mcts_max_depth':args.mcts_max_depth,'mcts_cpuct':args.mcts_cpuct},
               'environment':{'platform':platform.platform(),'cpu':platform.processor() or platform.machine(),
                              'torch':str(torch.__version__),'torch_cuda':torch.version.cuda,'gpu':torch.cuda.get_device_name() if torch.cuda.is_available() else None,
                              'cpu_threads_available':__import__('os').cpu_count()},
               'agents':{},'positions':{},'arena':None,'teacher':None,
-              'method':'Common soft wall-clock target (including UCI protocol, excluding model transfer/reset); policy fixed forward, hybrid fixed depth. Overruns invalidate color pairs. No equal-FLOP claim.'}
+              'method':'Common soft wall-clock target (including UCI protocol, excluding model transfer/reset); policy fixed forward, hybrid fixed depth, MCTS bounded simulations and soft deadline (root scan/batch may overrun). Overruns invalidate color pairs. No equal-FLOP claim.'}
     write_json(out/'report.json',report)
     try:
         with ExitStack() as stack:

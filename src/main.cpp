@@ -14,6 +14,7 @@
 #include <iostream>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <random>
 #include <sstream>
 #include <string>
@@ -213,7 +214,39 @@ void bridge() {
             if(!(in>>operation))continue;
             if(operation=="quit")break;
             if(!(in>>id) || id<0 || id>1000000)throw std::invalid_argument("invalid game_id");
-            if(operation=="new") {
+            if(operation=="capabilities") {
+                std::string extra;
+                if(id!=0 || (in>>extra))throw std::invalid_argument("invalid capabilities request");
+                std::cout<<"{\"game_id\":0,\"fork\":true,\"retain\":true}"<<std::endl;
+            } else if(operation=="fork") {
+                int source=-1;
+                std::string move,extra;
+                if(!(in>>source>>move) || (in>>extra) || games.count(id))
+                    throw std::invalid_argument("invalid fork request");
+                auto it=games.find(source);
+                if(it==games.end() || outcome(it->second.p,it->second.keys).finished)
+                    throw std::invalid_argument("invalid fork source");
+                BridgeGame child=it->second;
+                if(!apply_uci(child.p,move))throw std::invalid_argument("illegal fork move");
+                child.keys.push_back(repetition_key(child.p));
+                ++child.plies;
+                games.emplace(id,std::move(child));
+                emit_bridge(id,games.at(id));
+            } else if(operation=="retain") {
+                if(id!=0)throw std::invalid_argument("invalid retain control id");
+                std::unordered_set<int> keep;
+                std::string token;
+                while(in>>token) {
+                    int key=integer(token,0,1000000,"retain id");
+                    if(!games.count(key))throw std::invalid_argument("unknown retained id");
+                    keep.insert(key);
+                }
+                for(auto it=games.begin();it!=games.end();) {
+                    if(!keep.count(it->first))it=games.erase(it);
+                    else ++it;
+                }
+                std::cout<<"{\"game_id\":0,\"retained\":"<<games.size()<<"}"<<std::endl;
+            } else if(operation=="new") {
                 std::string rest;std::getline(in,rest);
                 BridgeGame g;
                 if(rest.find_first_not_of(" \t")!=std::string::npos){

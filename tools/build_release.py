@@ -17,6 +17,7 @@ BASELINES={
     '0.9.5':'9fac2cd1178e715c2fe2add054135522fb0ca0cd',
     '0.9.6':'a1fa14e6f0b3e75c05a003f0ba4cc7bdf1cd773c',
     '0.9.7':'251cac2e84fc189584fd982758faa82105976d93',
+    '0.9.8':'d2e028e5e10ec958f040f15acdae3e1d31e9b554',
 }
 
 def git(*args):
@@ -68,7 +69,8 @@ def verify(update):
                    'build-search-096/Release/chessai.exe':b'independent local build',
                    'data_factory/pilot/generation.sqlite3':b'committed data factory journal',
                    'data_factory/pilot/dataset_meta.json':b'local factory manifest',
-                   'data_factory/pilot/dataset.jsonl':b'local generated positions'}
+                   'data_factory/pilot/dataset.jsonl':b'local generated positions',
+                   'build-search-097/Release/chessai.exe':b'prior data factory teacher'}
         for name,data in preserved.items():
             path=target/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         import sys

@@ -163,7 +163,16 @@ test('Evaluation 2.0 config, report, comparison and guarded launch',async({page}
  await expect(page.locator('#arena-comparison')).toContainText('50 п.п.');
  await page.locator('#arena-add').click();
  const kind=page.locator('.arena-kind').last();
+ await kind.selectOption('mcts');
+ await expect(page.locator('#arena-mcts-settings')).toBeVisible();
+ await expect(page.locator('.arena-model').last()).toBeVisible();
+ await page.locator('#arena-mcts-batch').fill('65');
+ await expect(page.locator('#arena-start')).toBeDisabled();
+ await page.locator('#arena-mcts-batch').fill('8');
+ await page.locator('#arena-mcts-simulations').fill('64');
+ await expect(page.locator('#arena-start')).toBeEnabled();
  await kind.selectOption('core');
+ await expect(page.locator('#arena-mcts-settings')).toBeHidden();
  await expect(page.locator('#arena-plan')).toContainText('12 партий');
  await page.locator('#arena-positions').check();
  await expect(page.locator('#arena-plan')).toContainText('0 партий');
@@ -172,10 +181,13 @@ test('Evaluation 2.0 config, report, comparison and guarded launch',async({page}
  await page.screenshot({path:'test-results/evaluation-v2-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:1000});
  await page.screenshot({path:'test-results/evaluation-v2-desktop.png',fullPage:true});
+ await kind.selectOption('mcts');
  await page.locator('#arena-start').click();
  await expect.poll(()=>body?.agents.length).toBe(3);
  expect(body.positions_only).toBe(true);
- expect(body.agents[2]).toEqual({kind:'core',model_id:null});
+ expect(body.agents[2]).toEqual({kind:'mcts',model_id:model.id});
+ expect(body.mcts_batch).toBe(8);
+ expect(body.mcts_simulations).toBe(64);
  expect(errors).toEqual([]);
 });
 

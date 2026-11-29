@@ -2,7 +2,7 @@
 /* Lab Evaluation 2.0. All report text is inserted as textContent. */
 (() => {
 const categories=['Tactics','Calculation','Defense','Strategy','Opening','Endgame','Consistency','Repetition'];
-const names={policy:'ChessNet Policy',hybrid:'ChessNet Hybrid',core:'C++ Core',stockfish:'Stockfish',lc0:'Lc0'};
+const names={policy:'ChessNet Policy',hybrid:'ChessNet Hybrid',mcts:'Neural MCTS (эксп.)',core:'C++ Core',stockfish:'Stockfish',lc0:'Lc0'};
 let options={models:[],external:[]},ready=false,busy=true,loading=false,starting=false,optionsLoading=false,initialized=false,lastReportKey=null,activeId=null;
 const el=id=>document.getElementById(id);
 const element=(tag,value,cls)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;if(cls)e.className=cls;return e};
@@ -22,13 +22,13 @@ function selectors(){
  const rows=[...el('arena-agents').children];
  rows.forEach(row=>{
   const kind=row.querySelector('.arena-kind'),model=row.querySelector('.arena-model'),k=kind.value,previous=model.value;
-  const choices=['policy','hybrid','core',...options.external];
+  const choices=['policy','hybrid','mcts','core',...options.external];
   kind.replaceChildren(...choices.map(x=>new Option(names[x],x)));
   if(choices.includes(k))kind.value=k;
   model.replaceChildren(new Option('Выберите модель',''),...options.models.map(m=>new Option(m.label+' · '+m.id,m.id)));
   if(options.models.some(m=>m.id===previous))model.value=previous;
   if(!model.value&&options.models.length)model.value=options.models[0].id;
-  model.hidden=!['policy','hybrid'].includes(kind.value);model.disabled=model.hidden;
+  model.hidden=!['policy','hybrid','mcts'].includes(kind.value);model.disabled=model.hidden;
  });
  el('arena-teacher').options[1].disabled=!options.external.includes('stockfish');
  if(el('arena-teacher').options[el('arena-teacher').selectedIndex]?.disabled)el('arena-teacher').value='none';
@@ -39,17 +39,19 @@ function add(kind='core',modelId=''){
  const row=element('div',null,'arena-agent'),kindNode=element('select',null,'arena-kind'),model=element('select',null,'arena-model'),remove=element('button','×','button subtle');
  kindNode.setAttribute('aria-label','Тип участника');model.setAttribute('aria-label','Checkpoint участника');remove.type='button';remove.setAttribute('aria-label','Удалить участника');
  kindNode.append(new Option(names[kind],kind));model.append(new Option(modelId,modelId));row.append(kindNode,model,remove);el('arena-agents').append(row);
- kindNode.onchange=()=>{model.hidden=!['policy','hybrid'].includes(kindNode.value);model.disabled=model.hidden;plan()};model.onchange=plan;remove.onclick=()=>{row.remove();plan()};
+ kindNode.onchange=()=>{model.hidden=!['policy','hybrid','mcts'].includes(kindNode.value);model.disabled=model.hidden;plan()};model.onchange=plan;remove.onclick=()=>{row.remove();plan()};
  selectors();
 }
-function agents(){return [...el('arena-agents').children].map(row=>{const kind=row.querySelector('.arena-kind').value;return {kind,model_id:['policy','hybrid'].includes(kind)?row.querySelector('.arena-model').value:null}})}
+function agents(){return [...el('arena-agents').children].map(row=>{const kind=row.querySelector('.arena-kind').value;return {kind,model_id:['policy','hybrid','mcts'].includes(kind)?row.querySelector('.arena-model').value:null}})}
 function plan(){
  const a=agents(),only=el('arena-positions').checked,pairs=+el('arena-pairs').value,games=only?0:a.length*(a.length-1)*pairs;
- const invalid=a.some(x=>['policy','hybrid'].includes(x.kind)&&!x.model_id)||new Set(a.map(x=>x.kind+':'+x.model_id)).size!==a.length;
+ el('arena-mcts-settings').hidden=!a.some(x=>x.kind==='mcts');
+ for(const input of el('arena-mcts-settings').querySelectorAll('input'))input.disabled=el('arena-mcts-settings').hidden;
+ const invalid=a.some(x=>['policy','hybrid','mcts'].includes(x.kind)&&!x.model_id)||new Set(a.map(x=>x.kind+':'+x.model_id)).size!==a.length;
  el('arena-add').disabled=a.length>=8;
  el('arena-teacher').disabled=only;
  el('arena-plan').textContent=games+' партий · '+(a.length*28)+' заданий V5. '+(games?'Лимит времени мягкий: превышения исключают пару; длительность зависит от устройств.':'Без рейтинга матчей.')+(invalid?' Выберите различные доступные модели / движки.':'');
- el('arena-start').disabled=!ready||busy||starting||invalid||a.length<(only?1:2)||[...document.querySelectorAll('.arena-form input')].some(e=>!e.value||!e.checkValidity());
+ el('arena-start').disabled=!ready||busy||starting||invalid||a.length<(only?1:2)||[...document.querySelectorAll('.arena-form input')].some(e=>!e.disabled&&(!e.value||!e.checkValidity()));
 }
 async function loadOptions(){
  if(optionsLoading)return;optionsLoading=true;
@@ -69,7 +71,7 @@ function render(r){
  if(r.error)out.append(element('p',r.error,'arena-caution'));
  const links=element('div',null,'arena-links');for(const [k,title] of [['report','JSON отчёт'],['games','JSONL партий']]){if(k==='games'&&!r.games_recorded)continue;const a=element('a',title);a.href='/api/arena/reports/'+encodeURIComponent(el('arena-report').value)+'/download/'+k;links.append(a)}out.append(links);
  const details=element('details');details.append(element('summary','Точные идентификаторы и настройки'));
- for(const [n,a] of Object.entries(r.agents||{}))details.append(element('p',label(r,n)+' · '+(a.checkpoint?.path||a.uci_name||'')+' · SHA-256 '+(a.checkpoint?.sha256||a.exe_sha256||a.executable?.sha256||'—')+' · '+JSON.stringify(a.options||a.model_config||{})));
+ for(const [n,a] of Object.entries(r.agents||{}))details.append(element('p',label(r,n)+' · '+(a.checkpoint?.path||a.uci_name||'')+' · SHA-256 '+(a.checkpoint?.sha256||a.exe_sha256||a.executable?.sha256||'—')+' · '+JSON.stringify(a.mcts||a.options||a.model_config||{})));
  details.append(element('p','Suite SHA-256: '+(r.suite?.sha256||'—')+' · Core SHA-256: '+(r.core?.sha256||'—')));
  out.append(details);
  if(r.status!=='complete'){out.append(element('p','Незавершённый / ошибочный отчёт не используется для финальных сравнений.','arena-caution'));return}
@@ -81,7 +83,7 @@ function render(r){
  out.append(element('h3','Результаты всех партий (до исключения нарушений)'));
  table(out,['Участник','П/Н/Пор','Не заверш.','Score','Повторы','p95, мс','Нарушения','CP loss','Грубые ошибки','Маты упущ./допущ.'],Object.entries(arena.agents||{}).map(([n,a])=>[label(r,n),[a.wins,a.draws,a.losses].map(val).join('/'),val(a.unfinished),pct(a.score),val(a.repetitions),val(a.timing?.p95_ms),val(Object.values(a.faults||{}).reduce((x,y)=>x+y,0)),val(a.assessment?.mean_loss_cp),val(a.assessment?.blunders),[a.assessment?.missed_mates,a.assessment?.allowed_mates].map(val).join('/')]));
  out.append(element('p','Валидных пар: '+val(arena.complete_valid_pairs)+' · исключено пар с нарушениями: '+val(arena.excluded_fault_pairs)+'. Без Stockfish оценки CP и матовых ошибок отсутствуют.','analysis-help'));
- for(const [group,title] of [['policy','ChessNet Policy — внутренний индекс'],['hybrid','ChessNet Hybrid — внутренний индекс'],['mixed','Смешанная арена — исследовательский индекс']]){
+ for(const [group,title] of [['policy','ChessNet Policy — внутренний индекс'],['hybrid','ChessNet Hybrid — внутренний индекс'],['mcts','Neural MCTS — внутренний индекс'],['mixed','Смешанная арена — исследовательский индекс']]){
   const rating=arena.ratings?.[group];if(!rating)continue;out.append(element('h3',title));
   table(out,['Участник','Индекс (не Elo)','95% ДИ','Пар'],Object.entries(rating.agents||{}).map(([n,a])=>[label(r,n),val(a.rating),ci(a.ci95),val(a.completed_pairs)]))
  }
@@ -137,7 +139,7 @@ el('arena-stop').onclick=async()=>{
 };
 el('arena-start').onclick=async()=>{
  if(el('arena-start').disabled)return;starting=true;plan();
- const payload={agents:agents(),pairs:+el('arena-pairs').value,max_plies:+el('arena-plies').value,move_ms:+el('arena-ms').value,depth:+el('arena-depth').value,threads:+el('arena-threads').value,seed:+el('arena-seed').value,device:el('arena-device').value,teacher:el('arena-positions').checked?'none':el('arena-teacher').value,positions_only:el('arena-positions').checked,skip_audit:el('arena-skip-audit').checked};
+ const payload={agents:agents(),pairs:+el('arena-pairs').value,max_plies:+el('arena-plies').value,move_ms:+el('arena-ms').value,depth:+el('arena-depth').value,threads:+el('arena-threads').value,mcts_simulations:el('arena-mcts-settings').hidden?256:+el('arena-mcts-simulations').value,mcts_batch:el('arena-mcts-settings').hidden?16:+el('arena-mcts-batch').value,mcts_max_nodes:el('arena-mcts-settings').hidden?4096:+el('arena-mcts-nodes').value,seed:+el('arena-seed').value,device:el('arena-device').value,teacher:el('arena-positions').checked?'none':el('arena-teacher').value,positions_only:el('arena-positions').checked,skip_audit:el('arena-skip-audit').checked};
  try{await api('/api/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});busy=true;toast('Evaluation 2.0 запущена');refresh()}
  catch(e){toast('Evaluation 2.0: '+e.message)}finally{starting=false;plan()}
 };

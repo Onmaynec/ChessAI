@@ -1,7 +1,7 @@
 name: ChessAI QA & Release
 on:
   push:
-    branches: [main, foundation/v0.9.4, evaluation/v0.9.5, search/v0.9.6, data/v0.9.7]
+    branches: [main, foundation/v0.9.4, evaluation/v0.9.5, search/v0.9.6, data/v0.9.7, search/v0.9.8]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -56,6 +56,8 @@ jobs:
           cmake -S ../ChessAI-095 -B ../ChessAI-095/build -DCMAKE_BUILD_TYPE=Release
           cmake --build ../ChessAI-095/build --config Release --parallel 2
           python -m benchmark.search_ab --baseline "../ChessAI-095/${{ matrix.engine }}" --candidate "${{ matrix.engine }}" --depth 3 --nodes 1000 --repeats 1 --output benchmark_reports/ci_search_ab.json
+      - name: MCTS batch and four-way diagnostic (untrained fixture)
+        run: python -m benchmark.mcts_ab --engine "${{ matrix.engine }}" --output benchmark_reports/ci_mcts_ab --simulations 64 --arena --move-ms 200
       - name: Diagnostics
         run: python -m tools.doctor
       - name: JavaScript regressions
@@ -81,6 +83,8 @@ jobs:
             test-results/
             lab-server.log
             benchmark_reports/ci_search_ab.json
+            benchmark_reports/ci_mcts_ab/batch.json
+            benchmark_reports/ci_mcts_ab/arena/report.json
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: qa

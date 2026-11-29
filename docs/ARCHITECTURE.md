@@ -8,7 +8,7 @@
 | Модель | neural/encoding.py, model.py, checkpoint.py — входы, policy/value, проверка совместимости |
 | Обучение | neural/train.py, selfplay.py, league.py, quality.py — supervised и PPO, замороженные соперники и контроль качества |
 | Оценка | neural/evaluation.py, tournament.py, model_guard.py — сравнения и отбор best |
-| Инференс | neural/agent.py, search.py, intelligence.py — выбор легального хода и поиск |
+| Инференс | neural/agent.py, search.py, intelligence.py, mcts.py — выбор легального хода и поиск |
 | Специализации | neural/skill_boost*.py, agent_profiles.py, agent_specialization.py, phantom_opening.py, phantom_trainer.py |
 | Хранилище | neural/storage.py и tools/ — локальные журналы, миграции, контроль checkpoint |
 | UI | dashboard/server.py и dashboard/ui/ — управление процессами, просмотр метрик; botlab/ и visionbot/ — отдельные игровые интерфейсы |
@@ -79,3 +79,8 @@ C++ — единственный источник легальности. Обу
 - `neural/tactical_train.py` принимает завершённый factory export tactical_data_v3 после повторного аудита; replay/scaling с factory запрещены до отдельного аудита. Legacy training config/checkpoint/seed и прежние frozen suite manifest не меняются.
 - `dashboard/data_factory_api.py` и data_factory.js показывают только безопасную сводку; raw FEN, пути исключений, произвольные exe и запись через Web API недоступны. CLI/wizard и OS-lock обеспечивают независимый запуск.
 - [Методика и эксплуатация](DATA_FACTORY.md).
+
+
+## Neural Search Revolution (0.9.8)
+
+`neural/mcts.py` — отдельный read-only Session для frozen ChessNet. C++ bridge `fork NEW SOURCE MOVE` копирует позицию и историю повторений; `retain 0 IDs...` освобождает остальные состояния. Старые bridge поддерживают полный history replay. Никакого слияния по FEN. Пакетная оценка distinct leaves использует существующий policy/value контракт; terminal proof вычисляется только из C++ исходов. При смене истории дерево сбрасывается, при продвижении по известному пути сохраняется поддерево. Arena создаёт независимый Session на участника. Лимиты, backend и SHA фиксируются отдельно; training core и Data Factory teacher остаются неизменными. См. [NEURAL_MCTS.md](NEURAL_MCTS.md).

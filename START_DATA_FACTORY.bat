@@ -5,8 +5,8 @@ cd /d "%~dp0"
 call scripts\SELECT_PYTHON.bat
 if not defined CHESSAI_PYTHON goto fail
 rem Prefer the separate candidate, never rebuild a frozen engine.
-set /p FACTORY_VERSION=<VERSION
-set "STAMP=%FACTORY_VERSION:.=%"
+rem Keep v0.9.7 teacher preference unchanged across neural search updates.
+set "STAMP=097"
 set "ENGINE=build-search-%STAMP%\Release\chessai.exe"
 if not exist "%ENGINE%" set "ENGINE=build-search-%STAMP%\chessai.exe"
 if not exist "%ENGINE%" set "ENGINE=build-search-096\Release\chessai.exe"

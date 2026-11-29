@@ -1,5 +1,13 @@
 # ChessAI — история изменений
 
+## v0.9.8 — Neural Search Revolution
+
+- Экспериментальный MCTS/PUCT поверх неизменённой ChessNet, все легальные ходы, masked priors, пакетный CPU/CUDA forward, ограниченное дерево и виртуальные резервации листьев.
+- Native bridge fork/retain с полной историей повторений; совместимый replay на прежнем ядре. Повторное использование поддерева только при подтверждённом префиксе истории.
+- Доказанные исходы отделены от сетевой оценки; полный обзор корня обнаруживает мат в один, UCI stop/isready/go nodes/movetime/infinite, JSON с PV, визитами, inference batches и причинами остановки.
+- Arena / V5: новый режим mcts, общие лимиты, раздельный экспериментальный индекс, параметры в отчёте и Lab; START_NEURAL_MCTS.bat / пункт C.
+- Старые веса, PPO, frozen Scaling, Data Factory и Qt-ветка не меняются. CPU-регрессии и Windows/Linux CI; фактическая сила и CUDA throughput требуют испытаний на обученных весах.
+
 ## v0.9.7 — Neural Data Factory
 
 - Три профиля: balanced (8 навыков), positional (3 фазы) и tactical (6 навыков); точные квоты отдельно train/validation, синтетические и legal trajectory позиции.
