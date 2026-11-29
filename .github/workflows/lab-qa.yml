@@ -1,7 +1,7 @@
 name: ChessAI QA & Release
 on:
   push:
-    branches: [main, foundation/v0.9.4, evaluation/v0.9.5, search/v0.9.6]
+    branches: [main, foundation/v0.9.4, evaluation/v0.9.5, search/v0.9.6, data/v0.9.7]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -65,6 +65,7 @@ jobs:
           node tests/test_lab_reliability.js
           node --check dashboard/ui/app.js
           node --check dashboard/ui/arena.js
+          node --check dashboard/ui/data_factory.js
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium

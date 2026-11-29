@@ -51,6 +51,7 @@ BOT_LAB_INSTALL_ROOT.txt
 /benchmark_reports/
 
 /tactical_experiments/
+/data_factory/
 
 /benchmark/suite_v4.json
 

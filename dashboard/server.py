@@ -764,6 +764,8 @@ def metrics_csv(run: str):
 
 from dashboard.arena_api import register as register_arena
 register_arena(sys.modules[__name__])
+from dashboard.data_factory_api import register as register_data_factory
+register_data_factory(sys.modules[__name__])
 
 def main():
     p=argparse.ArgumentParser(description="ChessAI self-play training dashboard")

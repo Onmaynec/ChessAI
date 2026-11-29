@@ -43,6 +43,13 @@ def train_locked(source,dataset,out,engine,epochs,batch,lr,device,seed,patience,
     meta=json.loads(dataset.with_name('dataset_meta.json').read_text(encoding='utf-8'))
     if meta.get('schema') not in ('tactical_data_v1','tactical_data_v2','tactical_data_v3') or not meta.get('complete') or meta.get('dataset_sha256')!=data_hash or meta.get('engine_sha256')!=engine_hash:
         raise ValueError('Incomplete dataset or dataset/engine metadata mismatch')
+    if meta.get('factory_schema'):
+        from .data_factory import verify_dataset
+        if replay is not None or scaling is not None:
+            raise ValueError('Factory data requires isolated training; replay/scaling not yet audited for its family policy')
+        if dataset.name!='dataset.jsonl':
+            raise ValueError('Use the verified factory dataset.jsonl')
+        verify_dataset(dataset.parent,engine)
     rows=load_rows(dataset)
     mastery=meta['schema']=='tactical_data_v3'
     from . import tactical_optimization as optimization_lib

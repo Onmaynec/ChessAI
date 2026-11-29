@@ -1,6 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0\.."
+set /p CURRENT_VERSION=<VERSION
+if not "%CURRENT_VERSION%"=="0.9.6" (
+  call scripts\BUILD_CURRENT_CORE_WINDOWS.bat
+  exit /b
+)
 where cmake >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] Install CMake and Visual Studio C++ Build Tools.

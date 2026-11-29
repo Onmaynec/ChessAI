@@ -1,11 +1,11 @@
 # ChessAI
 
-[![Версия](https://img.shields.io/badge/version-0.9.6-black)](VERSION)
+[![Версия](https://img.shields.io/badge/version-0.9.7-black)](VERSION)
 [![Проверки](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml/badge.svg)](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml)
 
 Локальная исследовательская система: собственное шахматное ядро C++20, policy/value сеть PyTorch, PPO self-play, эксперименты тактического обучения и независимое сравнение моделей.
 
-**Deep Search Engine 2.0 v0.9.6** — асинхронный UCI, управление временем, улучшенные TT, aspiration, LMR, SEE и позиционная оценка. Парные A/B-матчи между отдельными сборками C++ Core. Null move и многопоточность экспериментальны; прирост Elo требует подтверждения.
+**Neural Data Factory v0.9.7** — параллельная генерация и разметка всех легальных ходов, транзакционное возобновление, квоты навыков, независимая проверка train/validation и исключение известных контрольных позиций и семейств. Обучение и веса не меняются автоматически.
 
 ## Запуск Windows
 
@@ -25,13 +25,17 @@
 
 ## Обновление без потери прогресса
 
-**[Инструкция v0.9.6](docs/RELEASE_0.9.6.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, локальные настройки, контрольные выборки и CUDA-окружение.
+**[Инструкция v0.9.7](docs/RELEASE_0.9.7.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, data_factory/, локальные настройки, контрольные выборки и CUDA-окружение.
 
 Если идёт Tactical/Scaling эксперимент, старый бинарник C++ имеет зафиксированный SHA-256. Не пересобирайте и не заменяйте его до окончания эксперимента; сборка новой версии выполняется отдельно или позже.
 
+## Neural Data Factory
+
+START_CHESSAI.bat → B или START_DATA_FACTORY.bat. Три профиля, 1–8 независимых CPU workers, продолжение с committed cursor и SHA-256-проверка. В Lab → «Ресурсы и данные» — каталог и квоты. Поддерживается замороженный C++ Core 0.9.5/0.9.6; новые наборы хранятся отдельно в data_factory/. [Инструкция и методика](docs/DATA_FACTORY.md).
+
 ## Deep Search Engine 2.0
 
-Для отдельной сборки на Windows запустите `scripts/BUILD_SEARCH_096_WINDOWS.bat`. Она создаёт build-search-096, не затрагивая прежний build. Опции UCI, измерения, A/B CLI и ограничения — [руководство Deep Search](docs/guides/DEEP_SEARCH.md).
+Для отдельной сборки на Windows запустите `scripts/BUILD_CURRENT_CORE_WINDOWS.bat`. Она создаёт build-search-097, не затрагивая прежние сборки и отказывается перезаписывать существующий exe. Опции UCI, измерения, A/B CLI и ограничения — [руководство Deep Search](docs/guides/DEEP_SEARCH.md).
 
 ## Intelligence Evaluation 2.0
 

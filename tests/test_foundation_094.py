@@ -86,7 +86,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_update_data_paths_are_protected(self):
         for name in ('runs/a/checkpoints/latest.pt','config/python_path.txt','tactical_experiments/a/candidate.pt',
-                     'build/chessai.exe','models/best.pt','external_engines/a/installed.json'):
+                     'build/chessai.exe','data_factory/pilot/dataset_meta.json','data_factory/pilot/generation.sqlite3','models/best.pt','external_engines/a/installed.json'):
             self.assertFalse(allowed(name))
         self.assertTrue(allowed('dashboard/ui/app.js'))
 

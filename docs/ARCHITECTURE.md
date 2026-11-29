@@ -70,3 +70,12 @@ C++ — единственный источник легальности. Обу
 - `neural/intelligence.py` и `external_core/uci.py`: последовательные запросы и ограниченный timeout; старые UCI поддерживаются. Bridge и teacher baseline сохранены. Новые веса не требуются.
 - `benchmark/search_ab.py` фиксирует идентичность сборок, FEN и лимиты; arena CLI поддерживает core:EXECUTABLE. Отчёты read-only и независимы от тренировок. Веб-интерфейс не принимает произвольные пути к исполняемым файлам.
 - Отдельная сборка build-search-096 сохраняет прежние exe и frozen manifest. [Подробности](guides/DEEP_SEARCH.md).
+
+## Neural Data Factory (0.9.7)
+
+- `neural/data_factory.py`: детерминированный генератор с упорядоченным commit в SQLite, worker-local bridge и UCI, контроль SHA-256 исходников, бинарника и входных исключений. Все legal scores получены из независимых дочерних FEN; terminal мат/ничья вычисляются ядром.
+- `data_factory/<ID>/`: immutable initial config, generation.sqlite3 (cursor, accepted records, exclusions, held families), progress.json (снимок для UI), dataset.jsonl и dataset_meta.json (публикация только после выполнения квот и независимой native проверки). При аварии повторяется только незакоммиченный batch. POSIX/Windows OS-lock из Foundation.
+- Позиционный ключ консервативно игнорирует clocks, rights и EP; семья учитывает normalized material, pawn skeleton и coarse king zones. Запрещено разделять одно семейство между split; holdout family block, опыт JSONL/GZ exclusion по позиции. Это определённая эвристика, не доказательство исторической независимости.
+- `neural/tactical_train.py` принимает завершённый factory export tactical_data_v3 после повторного аудита; replay/scaling с factory запрещены до отдельного аудита. Legacy training config/checkpoint/seed и прежние frozen suite manifest не меняются.
+- `dashboard/data_factory_api.py` и data_factory.js показывают только безопасную сводку; raw FEN, пути исключений, произвольные exe и запись через Web API недоступны. CLI/wizard и OS-lock обеспечивают независимый запуск.
+- [Методика и эксплуатация](DATA_FACTORY.md).

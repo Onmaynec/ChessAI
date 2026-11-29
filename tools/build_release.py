@@ -16,6 +16,7 @@ BASELINES={
     '0.9.4':'be1663795d46d7d842a9153873ac36af2f5901a7',
     '0.9.5':'9fac2cd1178e715c2fe2add054135522fb0ca0cd',
     '0.9.6':'a1fa14e6f0b3e75c05a003f0ba4cc7bdf1cd773c',
+    '0.9.7':'251cac2e84fc189584fd982758faa82105976d93',
 }
 
 def git(*args):
@@ -64,7 +65,10 @@ def verify(update):
                    'benchmark_reports/evaluation_v2/arena_old/report.json':b'prior report',
                    'models/neural_best.pt':b'baseline model',
                    'benchmark/private_final.json':b'private suite',
-                   'build-search-096/Release/chessai.exe':b'independent local build'}
+                   'build-search-096/Release/chessai.exe':b'independent local build',
+                   'data_factory/pilot/generation.sqlite3':b'committed data factory journal',
+                   'data_factory/pilot/dataset_meta.json':b'local factory manifest',
+                   'data_factory/pilot/dataset.jsonl':b'local generated positions'}
         for name,data in preserved.items():
             path=target/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         import sys

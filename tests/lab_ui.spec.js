@@ -178,3 +178,26 @@ test('Evaluation 2.0 config, report, comparison and guarded launch',async({page}
  expect(body.agents[2]).toEqual({kind:'core',model_id:null});
  expect(errors).toEqual([]);
 });
+
+test('Data Factory catalog is read-only, shows quotas without a selected run',async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ let requests=0;
+ await page.route('**/api/data-factory',route=>{
+   requests++;
+   return route.fulfill({json:{busy:false,datasets:[{id:'pilot_097',status:'complete',profile:'balanced',count:24,accepted:24,attempt:1996,depth:2,
+     targets:{train:{opening:2},validation:{opening:1}},category_splits:{train:{opening:2},validation:{opening:1}},
+     excluded_positions:43,held_families:36,published:true,dataset_sha256:'a'.repeat(64)}]}});
+ });
+ await page.goto(root);
+ await page.locator('[data-screen=system]').click();
+ await expect(page.locator('#factory-list')).toContainText('pilot_097');
+ await expect(page.locator('#factory-list')).toContainText('24 / 24');
+ await expect(page.locator('#factory-list')).toContainText('Набор опубликован');
+ await page.locator('#factory-list summary').click();
+ await expect(page.locator('#factory-list')).toContainText('Дебют · 2/2 · 1/1');
+ await page.locator('#factory-reload').click();
+ await expect.poll(()=>requests).toBeGreaterThanOrEqual(2);
+ await page.setViewportSize({width:390,height:844});
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ expect(errors).toEqual([]);
+});
