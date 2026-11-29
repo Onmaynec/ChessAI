@@ -15,6 +15,7 @@ from tools.apply_update import allowed, apply, sha
 BASELINES={
     '0.9.4':'be1663795d46d7d842a9153873ac36af2f5901a7',
     '0.9.5':'9fac2cd1178e715c2fe2add054135522fb0ca0cd',
+    '0.9.6':'a1fa14e6f0b3e75c05a003f0ba4cc7bdf1cd773c',
 }
 
 def git(*args):
@@ -62,7 +63,8 @@ def verify(update):
                    'config/python_path.txt':b'original cuda python','build/Release/chessai.exe':b'frozen engine',
                    'benchmark_reports/evaluation_v2/arena_old/report.json':b'prior report',
                    'models/neural_best.pt':b'baseline model',
-                   'benchmark/private_final.json':b'private suite'}
+                   'benchmark/private_final.json':b'private suite',
+                   'build-search-096/Release/chessai.exe':b'independent local build'}
         for name,data in preserved.items():
             path=target/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         import sys

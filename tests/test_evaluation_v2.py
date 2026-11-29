@@ -98,8 +98,9 @@ class ArenaStatsTests(unittest.TestCase):
 
     def test_spec_validation(self):
         self.assertEqual(arena.parse_spec('core=core')['kind'],'core')
+        self.assertEqual(arena.parse_spec('old=core:C:/Chess AI/chessai.exe')['executable'].name,'chessai.exe')
         self.assertEqual(arena.parse_spec('m=policy:C:/Chess AI/latest.pt')['checkpoint'].name,'latest.pt')
-        for bad in ['bad','a=policy','a=core:file','a=unknown','bad name=core']:
+        for bad in ['bad','a=policy','a=core:','a=unknown','bad name=core']:
             with self.assertRaises(ValueError):arena.parse_spec(bad)
 
     def test_uci_nodes_and_root_restriction(self):

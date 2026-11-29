@@ -24,6 +24,9 @@ __pycache__/
 
 # Build / IDE
 /build/
+/build-search-*/
+/node_modules/
+/test-results/
 /dist/
 /cmake-build-*/
 *.obj

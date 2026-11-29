@@ -1,7 +1,7 @@
 name: ChessAI QA & Release
 on:
   push:
-    branches: [main, foundation/v0.9.4, evaluation/v0.9.5]
+    branches: [main, foundation/v0.9.4, evaluation/v0.9.5, search/v0.9.6]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,6 +49,13 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure
       - name: Python regression and native integration
         run: python -m pytest -q tests external_core
+      - name: Compare separate frozen 0.9.5 and current native builds
+        shell: bash
+        run: |
+          git worktree add --detach ../ChessAI-095 a1fa14e6f0b3e75c05a003f0ba4cc7bdf1cd773c
+          cmake -S ../ChessAI-095 -B ../ChessAI-095/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build ../ChessAI-095/build --config Release --parallel 2
+          python -m benchmark.search_ab --baseline "../ChessAI-095/${{ matrix.engine }}" --candidate "${{ matrix.engine }}" --depth 3 --nodes 1000 --repeats 1 --output benchmark_reports/ci_search_ab.json
       - name: Diagnostics
         run: python -m tools.doctor
       - name: JavaScript regressions
@@ -72,6 +79,7 @@ jobs:
           path: |
             test-results/
             lab-server.log
+            benchmark_reports/ci_search_ab.json
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: qa

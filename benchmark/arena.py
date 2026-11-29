@@ -40,10 +40,11 @@ def parse_spec(raw):
     name, sep, value = raw.partition('=')
     kind, colon, path = value.partition(':')
     if not sep or not re.fullmatch(r'[A-Za-z0-9_.-]{1,48}', name) or kind not in KINDS:
-        raise ValueError('Expected NAME=policy:CHECKPOINT, hybrid:CHECKPOINT, core, stockfish or lc0')
-    if (kind in ('policy','hybrid')) != bool(colon and path) or (colon and kind not in ('policy','hybrid')):
-        raise ValueError('Checkpoint required only for policy/hybrid')
-    return {'name': name, 'kind': kind, 'checkpoint': Path(path).resolve() if path else None}
+        raise ValueError('Expected NAME=policy:CHECKPOINT, hybrid:CHECKPOINT, core[:EXECUTABLE], stockfish or lc0')
+    if (kind in ('policy','hybrid') and not path) or (colon and (not path or kind not in ('policy','hybrid','core'))):
+        raise ValueError('Specify a checkpoint for policy/hybrid or an optional trusted executable for core')
+    return {'name': name, 'kind': kind, 'checkpoint': Path(path).resolve() if path and kind!='core' else None,
+            'executable': Path(path).resolve() if path and kind=='core' else None}
 
 
 def check_cancel(output):
@@ -160,9 +161,12 @@ class Player:
                                  repertoire='standard' if self.kind=='hybrid' else None)
             self.check_unchanged()
         elif self.kind == 'core':
-            self.uci = stack.enter_context(UCI(args.engine, ('uci',)))
+            exe = spec.get('executable') or args.engine
+            self.identity.update(executable=file_identity(exe), device='cpu')
+            self.uci = stack.enter_context(UCI(exe, ('uci',)))
             self.uci.set_option('Hash', 64)
-            self.identity.update(executable=file_identity(args.engine), device='cpu')
+            self.uci.set_option('Threads', args.core_threads, False)
+            self.check_unchanged()
         else:
             self.identity.update(installed_identity(self.kind))
             self.uci = stack.enter_context(configured(self.kind, 'fast'))
@@ -173,13 +177,17 @@ class Player:
         if self.uci:
             self.uci.set_option('MultiPV', 1, False)
             self.uci.ready()
-            self.identity.update(uci_name=self.uci.name, options=dict(self.uci.applied_options), work='UCI movetime')
+            self.identity.update(uci_name=self.uci.name, options=dict(self.uci.applied_options), advertised_options=self.uci.options, work='UCI movetime')
 
     def check_unchanged(self):
         if self.model is not None:
             item = self.identity['checkpoint']
             if digest(Path(item['path'])) != item['sha256']:
                 raise RuntimeError('Checkpoint changed: '+self.name)
+        elif self.kind == 'core':
+            item = self.identity['executable']
+            if digest(Path(item['path'])) != item['sha256']:
+                raise RuntimeError('Core executable changed: '+self.name)
         elif self.kind in ('stockfish','lc0'):
             if any(self.identity[k]!=v for k,v in installed_identity(self.kind).items()):
                 raise RuntimeError('External engine changed: '+self.name)
@@ -429,7 +437,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--engine',type=Path,required=True)
     p.add_argument('--output',type=Path)
-    p.add_argument('--agent',action='append',default=[],metavar='NAME=KIND[:CHECKPOINT]')
+    p.add_argument('--agent',action='append',default=[],metavar='NAME=KIND[:FILE]')
     p.add_argument('--suite',type=Path,default=PUBLIC_SUITE)
     p.add_argument('--validate-suite',action='store_true')
     p.add_argument('--confirm-private',action='store_true',help='Attest private suite was not used for tuning; does not prove historical independence')
@@ -441,6 +449,7 @@ def main(argv=None):
     p.add_argument('--move-ms',type=int,default=1000)
     p.add_argument('--depth',type=int,default=2)
     p.add_argument('--threads',type=int,default=2)
+    p.add_argument('--core-threads',type=int,default=1,help='C++ core search threads (experimental above 1)')
     p.add_argument('--device',choices=['cpu','cuda','auto'],default='auto')
     p.add_argument('--seed',type=int,default=9102026)
     p.add_argument('--teacher',choices=['none','stockfish'],default='none')
@@ -451,7 +460,7 @@ def main(argv=None):
     if not args.engine.is_file():
         p.error('Build chess core first')
     if not (1<=args.pairs<=50 and 2<=args.max_plies<=800 and 100<=args.move_ms<=15000
-            and 1<=args.depth<=3 and 1<=args.threads<=8 and 100<=args.teacher_nodes<=1_000_000):
+            and 1<=args.depth<=3 and 1<=args.threads<=8 and 1<=args.core_threads<=8 and 100<=args.teacher_nodes<=1_000_000):
         p.error('Invalid evaluation budget')
     import torch
     from neural.selfplay import ChessBridge
@@ -476,6 +485,8 @@ def main(argv=None):
             raise ValueError('Arena requires at least two agents; use --positions-only for one')
         if any(s['checkpoint'] and not s['checkpoint'].is_file() for s in specs):
             raise ValueError('Checkpoint not found')
+        if any(s['executable'] and not s['executable'].is_file() for s in specs):
+            raise ValueError('Core executable not found')
         if args.output is None:
             raise ValueError('New --output directory required')
         out = args.output.resolve()
@@ -487,7 +498,7 @@ def main(argv=None):
     report = {'schema':SCHEMA,'status':'running','phase':'initializing','created_at':datetime.now(timezone.utc).isoformat(),
               'project':revision(),'core':file_identity(args.engine),'suite':file_identity(args.suite.resolve()),
               'settings':{'seed':args.seed,'pairs':args.pairs,'max_plies':args.max_plies,'move_ms':args.move_ms,
-                          'grace_ms':grace_ms(args.move_ms),'hybrid_depth':args.depth,'threads':args.threads,
+                          'grace_ms':grace_ms(args.move_ms),'hybrid_depth':args.depth,'threads':args.threads,'core_threads':args.core_threads,
                           'device':args.device,'teacher':args.teacher,'teacher_nodes':args.teacher_nodes,
                           'positions_only':args.positions_only},
               'environment':{'platform':platform.platform(),'cpu':platform.processor() or platform.machine(),

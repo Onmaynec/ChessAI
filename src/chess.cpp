@@ -232,8 +232,8 @@ Position make_move(const Position& p,const Move& m) {
         if(m.from==info[0] || m.to==info[0])n.castle&=uint8_t(~info[1]);
     }
     n.en_passant=(type(piece)==PAWN && std::abs(m.to-m.from)==16)?int8_t((m.from+m.to)/2):-1;
-    n.halfmove=uint16_t((type(piece)==PAWN||target!=EMPTY||m.flags&EN_PASSANT)?0:p.halfmove+1);
-    n.fullmove=uint16_t(p.fullmove+(side==-1));
+    n.halfmove=uint16_t((type(piece)==PAWN||target!=EMPTY||m.flags&EN_PASSANT)?0:std::min(65535,int(p.halfmove)+1));
+    n.fullmove=uint16_t(std::min(65535,int(p.fullmove)+(side==-1)));
     n.turn=int8_t(-side);
     return n;
 }
@@ -242,7 +242,15 @@ std::vector<Move> legal_moves(const Position& p) {
     auto possible=pseudo_moves(p);
     std::vector<Move> result;
     result.reserve(possible.size());
-    for(const Move& m:possible) if(!in_check(make_move(p,m),p.turn))result.push_back(m);
+    // Locate the moving king once, rather than scanning all 64 squares
+    // again for every candidate. EP and castling still validate the resulting board.
+    int king=-1;
+    for(int s=0;s<64;++s)if(p.board[s]==p.turn*KING){king=s;break;}
+    if(king<0)return result;
+    for(const Move& m:possible){
+        int target=m.from==king?m.to:king;
+        if(!is_square_attacked(make_move(p,m),target,-p.turn))result.push_back(m);
+    }
     return result;
 }
 

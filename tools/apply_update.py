@@ -33,7 +33,7 @@ def allowed(name):
     blocked={'runs','tactical_experiments','benchmark_reports','models','config','external_engines',
              'model_catalog_sessions','build','dist','.git','.venv','.venv-cuda','output',
              'patch_backups','migration_reports','.local-upgrade-backups'}
-    return bool(p.parts and not (p.parts[0]=='benchmark' and ('private' in p.name.lower() or p.name=='suite_v4.json')) and p.parts[0] not in blocked and p.suffix.lower() not in
+    return bool(p.parts and not (p.parts[0]=='benchmark' and ('private' in p.name.lower() or p.name=='suite_v4.json')) and p.parts[0] not in blocked and not p.parts[0].startswith('build-search-') and p.suffix.lower() not in
                 ('.pt','.pth','.ckpt','.exe','.jsonl','.gz','.log','.zip'))
 
 def preflight(package, target):

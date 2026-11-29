@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <optional>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -49,7 +52,7 @@ void help(){
               << "  chessai legal-json [FEN]            FEN and legal UCI actions as JSON\n"
               << "  chessai apply MOVE [FEN]            Apply a legal UCI move; print FEN\n"
               << "  chessai play [DEPTH]                Human vs deep search\n"
-              << "  chessai uci                         Deep Search UCI chess engine\n"
+              << "  chessai uci                         Asynchronous Deep Search 2.0 UCI chess engine\n"
               << "  chessai bridge                      Persistent JSONL multi-game training interface\n";
 }
 void benchmark() {
@@ -272,91 +275,209 @@ void interactive(int depth){
         keys.push_back(repetition_key(p));
     }
 }
-void uci_session(){
-    Position p=parse_fen(std::string(START_FEN));
+// One command reader and one search coordinator. Workers never access mutable
+// session position/options; commands which mutate them first join the old job.
+class UciSession {
+    Position position=parse_fen(std::string(START_FEN));
     std::vector<std::string> prior;
-    unsigned hash_mb=16;
-    std::string line;
-    while(std::getline(std::cin,line)){
-        std::istringstream in(line);std::string cmd;
-        in>>cmd;
-        if(cmd=="quit")break;
-        if(cmd=="uci")std::cout<<"id name ChessAI-Core-" CHESSAI_VERSION "-DeepSearch\nid author Local Chess AI Project\noption name Hash type spin default 16 min 0 max 256\nuciok\n";
-        else if(cmd=="isready")std::cout<<"readyok\n";
-        else if(cmd=="ucinewgame"){p=parse_fen(std::string(START_FEN));prior.clear();}
-        else if(cmd=="setoption"){
-            std::string name,key,value,amount;in>>name>>key>>value>>amount;
-            if(name=="name"&&key=="Hash"&&value=="value")
-                try{hash_mb=static_cast<unsigned>(integer(amount,0,256,"Hash"));}catch(...){}
+    SearchLimits options;
+    SearchSession cache;
+    unsigned overhead=20;
+    bool position_valid=true;
+    std::thread worker;
+    std::atomic_bool stop_requested{false};
+    std::mutex output_mutex,wait_mutex;
+    std::condition_variable wake;
+    void out(const std::string& s){
+        std::lock_guard<std::mutex> lock(output_mutex);
+        std::cout<<s<<std::flush;
+    }
+    void info(const SearchResult& result){
+        std::ostringstream o;
+        // Keep the cp sentinel and field order consumed by historical Python
+        // clients; mate scores remain +/- (30000 - plies).
+        o<<"info depth "<<result.completed_depth<<" score cp "<<result.score_cp
+         <<" nodes "<<result.nodes<<" time "<<result.elapsed_ms
+         <<" nps "<<(result.nodes*1000/std::max<uint64_t>(1,result.elapsed_ms))
+         <<" hashfull "<<result.hashfull<<" qnodes "<<result.qnodes<<" tthits "<<result.tt_hits
+         <<" ttcutoffs "<<result.tt_cutoffs<<" aspiration "<<result.aspiration_researches
+         <<" lmr "<<result.lmr_reductions<<" lmrresearch "<<result.lmr_researches
+         <<" nullprobes "<<result.null_probes<<" nullcutoffs "<<result.null_cutoffs
+         <<" seecalls "<<result.see_calls;
+        if(!result.pv.empty()){
+            o<<" pv";for(const auto& move:result.pv)o<<' '<<uci(move);
         }
-        else if(cmd=="position"){
-            std::string first;in>>first;
+        o<<'\n';out(o.str());
+    }
+    void stop(){
+        stop_requested.store(true,std::memory_order_relaxed);
+        // Synchronize notification with the waiter entering its predicate wait.
+        {std::lock_guard<std::mutex> lock(wait_mutex);}
+        wake.notify_all();
+        if(worker.joinable())worker.join();
+    }
+    void set_option(std::istringstream& in){
+        std::string token,name,value;
+        if(!(in>>token)||token!="name")return;
+        while(in>>token&&token!="value"){if(!name.empty())name+=' ';name+=token;}
+        if(token=="value")std::getline(in>>std::ws,value);
+        stop();
+        try{
+            auto next=options;
+            if(name=="Hash")next.hash_mb=static_cast<unsigned>(integer(value,0,256,"Hash"));
+            else if(name=="Threads")next.threads=static_cast<unsigned>(integer(value,1,8,"Threads"));
+            else if(name=="Move Overhead"){overhead=static_cast<unsigned>(integer(value,0,500,"Move Overhead"));return;}
+            else if(name=="Clear Hash"){cache.clear();return;}
+            else if(name=="Use LMR"||name=="Use SEE"||name=="Use Aspiration"||
+                    name=="Use Null Move"||name=="Positional Eval"){
+                if(value!="true"&&value!="false")throw std::invalid_argument("Expected true/false");
+                const bool on=value=="true";
+                if(name=="Use LMR")next.lmr=on;
+                else if(name=="Use SEE")next.see=on;
+                else if(name=="Use Aspiration")next.aspiration=on;
+                else if(name=="Use Null Move")next.null_move=on;
+                else next.positional=on;
+            }else return; // optional external UCI clients may send unknown options
+            cache.prepare(next);options=next;
+        }catch(const std::exception& ex){out(std::string("info string Error: ")+ex.what()+"\n");}
+    }
+    void set_position(std::istringstream& in){
+        stop();
+        position_valid=false;
+        try{
+            std::string first;
+            if(!(in>>first))throw std::invalid_argument("Missing position");
             Position next;
             if(first=="startpos")next=parse_fen(std::string(START_FEN));
             else if(first=="fen"){
-                std::string parts[6],fen;
-                bool ok=true;
-                for(auto& part:parts)if(!(in>>part))ok=false;
-                if(!ok){std::cout<<"info string Invalid position FEN\n";continue;}
-                for(auto& part:parts){if(!fen.empty())fen+=' ';fen+=part;}
-                try{next=parse_fen(fen);}catch(const std::exception& ex){std::cout<<"info string "<<ex.what()<<'\n';continue;}
-            }else continue;
+                std::string fen,part;
+                for(int i=0;i<6;++i){if(!(in>>part))throw std::invalid_argument("Invalid position FEN");if(i)fen+=' ';fen+=part;}
+                next=parse_fen(fen);
+            }else throw std::invalid_argument("Expected startpos or fen");
             std::vector<std::string> keys;
-            std::string marker;in>>marker;
-            bool ok=true;
-            if(marker=="moves"){
+            std::string marker;
+            if(in>>marker){
+                if(marker!="moves")throw std::invalid_argument("Expected moves");
                 std::string m;
                 while(in>>m){
                     auto previous=repetition_key(next);
-                    if(!apply_uci(next,m)){std::cout<<"info string Illegal move in position: "<<m<<'\n';ok=false;break;}
+                    if(!apply_uci(next,m))throw std::invalid_argument("Illegal move in position: "+m);
                     if(next.halfmove==0)keys.clear();else keys.push_back(previous);
                 }
             }
-            if(ok){p=next;prior=std::move(keys);}
-        } else if(cmd=="go") {
-            SearchLimits limits;limits.hash_mb=hash_mb;
-            bool explicit_depth=false;
-            uint64_t wtime=0,btime=0,winc=0,binc=0,movestogo=30;
-            bool clock=false;
-            std::string token;
-            while(in>>token){
-                if(token!="depth"&&token!="nodes"&&token!="movetime"&&token!="wtime"&&token!="btime"&&token!="winc"&&token!="binc"&&token!="movestogo")continue;
-                std::string amount;if(!(in>>amount))break;
-                try{
-                    if(amount.empty()||amount.find_first_not_of("0123456789")!=std::string::npos)continue;
-                    uint64_t n=std::stoull(amount);
-                    if(token=="depth"){limits.depth=static_cast<int>(std::max<uint64_t>(1,std::min<uint64_t>(12,n)));explicit_depth=true;}
-                    else if(token=="nodes")limits.nodes=std::max<uint64_t>(1,n);
-                    else if(token=="movetime")limits.movetime_ms=std::max<uint64_t>(1,std::min<uint64_t>(3600000,n));
-                    else if(token=="wtime"){wtime=std::min<uint64_t>(86400000,n);clock=true;}
-                    else if(token=="btime"){btime=std::min<uint64_t>(86400000,n);clock=true;}
-                    else if(token=="winc")winc=std::min<uint64_t>(3600000,n);
-                    else if(token=="binc")binc=std::min<uint64_t>(3600000,n);
-                    else movestogo=std::max<uint64_t>(1,std::min<uint64_t>(100,n));
-                }catch(...){}
-            }
-            if(clock&&!limits.movetime_ms){
-                uint64_t remain=p.turn==1?wtime:btime,inc=p.turn==1?winc:binc;
-                uint64_t available=remain>25?remain-25:1;
-                limits.movetime_ms=std::max<uint64_t>(1,std::min(available/3,remain/movestogo+inc/2));
-            }
-            if(!explicit_depth&&(limits.nodes||limits.movetime_ms))limits.depth=12;
-            auto result=search_deep(p,limits,prior);
-            // Preserve the stable cp prefix consumed by neural/intelligence.py.
-            std::cout<<"info depth "<<result.completed_depth<<" score cp "<<result.score_cp
-                     <<" nodes "<<result.nodes<<" time "<<result.elapsed_ms
-                     <<" nps "<<(result.nodes*1000/std::max<uint64_t>(1,result.elapsed_ms))
-                     <<" qnodes "<<result.qnodes<<" tthits "<<result.tt_hits;
-            if(!result.pv.empty()){
-                std::cout<<" pv";for(const auto& move:result.pv)std::cout<<' '<<uci(move);
-            }
-            std::cout<<'\n';
-            if(result.stopped)std::cout<<"info string search budget or safety limit reached; last completed iteration retained\n";
-            std::cout<<"bestmove "<<(result.best?uci(*result.best):"0000")<<'\n';
-        }
-        std::cout.flush();
+            position=next;prior=std::move(keys);position_valid=true;
+        }catch(const std::exception& ex){out(std::string("info string Error: ")+ex.what()+"\n");}
     }
-}
+    void go(std::istringstream& in){
+        stop();
+        if(!position_valid){out("info string Error: position rejected\nbestmove 0000\n");return;}
+        SearchLimits limits=options;
+        bool infinite=false,explicit_depth=false,clock=false;
+        uint64_t wtime=0,btime=0,winc=0,binc=0,mtg=30;
+        bool seen_wtime=false,seen_btime=false;
+        std::vector<std::string> tokens;
+        std::string token;
+        while(in>>token)tokens.push_back(token);
+        const auto legal=legal_moves(position);
+        const auto keyword=[](const std::string& x){
+            return x=="depth"||x=="nodes"||x=="movetime"||x=="wtime"||x=="btime"||
+                   x=="winc"||x=="binc"||x=="movestogo"||x=="searchmoves"||x=="infinite"||x=="ponder"||x=="mate";
+        };
+        try{
+            for(size_t i=0;i<tokens.size();++i){
+                const auto& key=tokens[i];
+                if(key=="infinite"){infinite=true;continue;}
+                if(key=="searchmoves"){
+                    size_t begin=i+1;
+                    while(i+1<tokens.size()&&!keyword(tokens[i+1])){
+                        const std::string& raw=tokens[++i];
+                        auto move=std::find_if(legal.begin(),legal.end(),[&](const Move& m){return uci(m)==raw;});
+                        if(move==legal.end())throw std::invalid_argument("Illegal searchmove: "+raw);
+                        if(std::find(limits.root_moves.begin(),limits.root_moves.end(),*move)==limits.root_moves.end())
+                            limits.root_moves.push_back(*move);
+                    }
+                    if(i<begin)throw std::invalid_argument("Empty searchmoves");
+                    continue;
+                }
+                if(!keyword(key)||key=="ponder"||key=="mate")throw std::invalid_argument("Unsupported go option: "+key);
+                if(i+1>=tokens.size())throw std::invalid_argument("Missing go value");
+                const auto& raw=tokens[++i];
+                if(raw.empty()||raw.find_first_not_of("0123456789")!=std::string::npos)
+                    throw std::invalid_argument("Invalid go value");
+                uint64_t n=std::stoull(raw);
+                if(key=="depth"){limits.depth=static_cast<int>(std::clamp<uint64_t>(n,1,24));explicit_depth=true;}
+                else if(key=="nodes")limits.nodes=std::max<uint64_t>(1,n);
+                else if(key=="movetime")limits.movetime_ms=std::clamp<uint64_t>(n,1,3600000);
+                else if(key=="wtime"){wtime=n;seen_wtime=true;clock=true;}
+                else if(key=="btime"){btime=n;seen_btime=true;clock=true;}
+                else if(key=="winc")winc=n;
+                else if(key=="binc")binc=n;
+                else if(key=="movestogo")mtg=std::clamp<uint64_t>(n,1,100);
+            }
+            if(infinite&&(explicit_depth||limits.nodes||limits.movetime_ms||clock))
+                throw std::invalid_argument("Infinite search cannot combine finite limits");
+            if(clock&&!limits.movetime_ms){
+                if((position.turn==1&&!seen_wtime)||(position.turn==-1&&!seen_btime))
+                    throw std::invalid_argument("Clock missing for side to move");
+                auto b=allocate_time(position.turn==1?wtime:btime,position.turn==1?winc:binc,
+                                     static_cast<unsigned>(mtg),overhead);
+                limits.softtime_ms=b.soft_ms;limits.movetime_ms=b.hard_ms;
+            }
+            if(!explicit_depth&&(infinite||limits.nodes||limits.movetime_ms))limits.depth=24;
+        }catch(const std::exception& ex){out(std::string("info string Error: ")+ex.what()+"\nbestmove 0000\n");return;}
+        stop_requested.store(false,std::memory_order_relaxed);
+        const auto root=position;const auto keys=prior;
+        worker=std::thread([this,root,keys,limits,infinite]{
+            SearchResult result;
+            try{
+                result=cache.search(root,limits,keys,&stop_requested,[this](const SearchResult& partial){info(partial);});
+                if(infinite){
+                    // If the depth/safety cap or a proven mate is reached,
+                    // retain the result but never emit bestmove before stop.
+                    std::unique_lock<std::mutex> lock(wait_mutex);
+                    wake.wait(lock,[this]{return stop_requested.load(std::memory_order_relaxed);});
+                    result.stopped=true;result.stop_reason="stop";
+                }
+                info(result);
+                out("info string stopreason "+result.stop_reason+"\n");
+                out("bestmove "+(result.best?uci(*result.best):"0000")+"\n");
+            }catch(const std::exception& ex){
+                out(std::string("info string Error: ")+ex.what()+"\nbestmove 0000\n");
+            }catch(...){out("info string Error: search failed\nbestmove 0000\n");}
+        });
+    }
+public:
+    UciSession(){cache.prepare(options);}
+    ~UciSession(){stop();}
+    void run(){
+        std::cin.tie(nullptr);
+        std::string line;
+        while(std::getline(std::cin,line)){
+            std::istringstream in(line);
+            std::string cmd;in>>cmd;
+            if(cmd=="quit"){stop();break;}
+            if(cmd=="uci")out("id name ChessAI-Core-" CHESSAI_VERSION "-DeepSearch2\nid author Local Chess AI Project\n"
+                "option name Hash type spin default 16 min 0 max 256\n"
+                "option name Threads type spin default 1 min 1 max 8\n"
+                "option name Move Overhead type spin default 20 min 0 max 500\n"
+                "option name Use LMR type check default true\n"
+                "option name Use SEE type check default true\n"
+                "option name Use Aspiration type check default true\n"
+                "option name Use Null Move type check default false\n"
+                "option name Positional Eval type check default true\n"
+                "option name Clear Hash type button\nuciok\n");
+            else if(cmd=="isready")out("readyok\n");
+            else if(cmd=="stop")stop();
+            else if(cmd=="ucinewgame"){
+                stop();cache.clear();position=parse_fen(std::string(START_FEN));prior.clear();position_valid=true;
+            }else if(cmd=="setoption")set_option(in);
+            else if(cmd=="position")set_position(in);
+            else if(cmd=="go")go(in);
+        }
+        stop(); // EOF must not orphan a worker.
+    }
+};
+void uci_session(){UciSession session;session.run();}
 }
 
 int main(int argc,char** argv){

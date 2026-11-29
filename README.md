@@ -1,11 +1,11 @@
 # ChessAI
 
-[![Версия](https://img.shields.io/badge/version-0.9.5-black)](VERSION)
+[![Версия](https://img.shields.io/badge/version-0.9.6-black)](VERSION)
 [![Проверки](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml/badge.svg)](https://github.com/Onmaynec/ChessAI/actions/workflows/lab-qa.yml)
 
 Локальная исследовательская система: собственное шахматное ядро C++20, policy/value сеть PyTorch, PPO self-play, эксперименты тактического обучения и независимое сравнение моделей.
 
-**Intelligence Evaluation 2.0 v0.9.5** — единая парная арена, раздельные индексы Policy/Hybrid, Benchmark V5 и сравнение отчётов в Lab. Это инфраструктура измерения силы, не обещание повышения Elo.
+**Deep Search Engine 2.0 v0.9.6** — асинхронный UCI, управление временем, улучшенные TT, aspiration, LMR, SEE и позиционная оценка. Парные A/B-матчи между отдельными сборками C++ Core. Null move и многопоточность экспериментальны; прирост Elo требует подтверждения.
 
 ## Запуск Windows
 
@@ -25,9 +25,13 @@
 
 ## Обновление без потери прогресса
 
-**[Инструкция v0.9.5](docs/RELEASE_0.9.5.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, локальные настройки, контрольные выборки и CUDA-окружение.
+**[Инструкция v0.9.6](docs/RELEASE_0.9.6.md)**. Для существующей Git-установки предпочтителен git pull --ff-only после остановки процессов и проверки git status. Не удаляйте runs/, models/, tactical_experiments/, локальные настройки, контрольные выборки и CUDA-окружение.
 
 Если идёт Tactical/Scaling эксперимент, старый бинарник C++ имеет зафиксированный SHA-256. Не пересобирайте и не заменяйте его до окончания эксперимента; сборка новой версии выполняется отдельно или позже.
+
+## Deep Search Engine 2.0
+
+Для отдельной сборки на Windows запустите `scripts/BUILD_SEARCH_096_WINDOWS.bat`. Она создаёт build-search-096, не затрагивая прежний build. Опции UCI, измерения, A/B CLI и ограничения — [руководство Deep Search](docs/guides/DEEP_SEARCH.md).
 
 ## Intelligence Evaluation 2.0
 

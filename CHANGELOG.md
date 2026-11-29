@@ -1,5 +1,14 @@
 # ChessAI — история изменений
 
+## v0.9.6 — Deep Search Engine 2.0
+
+- Асинхронный UCI с stop, go infinite, isready во время поиска, ограничениями глубины/узлов/времени, searchmoves и мягким/жёстким бюджетом шахматных часов.
+- Persistent TT с 4-way replacement, поколениями, нормализацией матов и проверкой контекста повторов; aspiration, guarded LMR, SEE для сортировки, killers/history gravity, улучшенные позиционные признаки.
+- Экспериментальные verified null move (выключен) и root split (Threads=1 по умолчанию); общий лимит узлов и отмена, возвращается последняя завершённая итерация.
+- Native legal move generation: поиск своего короля один раз и проверка атак после хода. Расширенные perft и тесты UCI, TT, SEE, матов, ничьих и легальности PV.
+- Python UCI клиент ждёт bestmove перед следующим FEN, совместим с замороженной предыдущей сборкой. Арена поддерживает отдельные trusted executable; A/B по глубине/узлам и времени, SHA-256 и параметры в отчётах.
+- Отдельная Windows-сборка build-search-096; ZIP защищает прежний бинарник, checkpoint/optimizer, журналы, закрытые выборки и Scaling. Учебные схемы, веса и Qt-ветка не меняются.
+
 ## v0.9.5 — Intelligence Evaluation 2.0
 
 - Единая read-only арена Policy / Hybrid / C++ Core / Stockfish / Lc0; полный round robin с обменом цветов и воспроизводимой историей дебютов.

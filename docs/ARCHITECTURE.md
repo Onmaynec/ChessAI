@@ -62,3 +62,11 @@ C++ — единственный источник легальности. Обу
 - `benchmark/eval_v5.py` + suite_v5.json — валидация public diagnostic набора, точное доказательство мата и история повторов; отдельно пользовательский private_final. `benchmark/stats.py` — существующие paired Bradley–Terry и opening-block CI.
 - `dashboard/arena_api.py` и UI arena.js — whitelisted model IDs, общий процесс evaluation, отчёты в benchmark_reports/evaluation_v2, визуальное сравнение категорий.
 - Не изменены neural encoding, checkpoint schema, optimizer, legacy отчёты и наборы. Внешние движки не требуют импорта новых весов в ChessNet. [Подробная методика](EVALUATION_V2.md).
+
+## Deep Search Engine 2.0 (0.9.6)
+
+- `src/main.cpp`: UCI command loop + один управляемый search thread, атомарная остановка и join перед изменением позиции/опций; изоляция от CLI/bridge. `isready` не блокируется завершением поиска. Для `go infinite` выдача bestmove ждёт stop даже при достижении глубины/мата.
+- `src/deep_search.cpp`: SearchSession сохраняет TT/history между go; clear/newgame и смена опций сбрасывают состояние. Ключ контекста учитывает halfmove и доступную обратимую историю; несовпадение допускает только move ordering. Рабочие потоки изолированы, имеют общий atomic node budget и deadline; результат публикуется только после общей завершённой глубины.
+- `neural/intelligence.py` и `external_core/uci.py`: последовательные запросы и ограниченный timeout; старые UCI поддерживаются. Bridge и teacher baseline сохранены. Новые веса не требуются.
+- `benchmark/search_ab.py` фиксирует идентичность сборок, FEN и лимиты; arena CLI поддерживает core:EXECUTABLE. Отчёты read-only и независимы от тренировок. Веб-интерфейс не принимает произвольные пути к исполняемым файлам.
+- Отдельная сборка build-search-096 сохраняет прежние exe и frozen manifest. [Подробности](guides/DEEP_SEARCH.md).

@@ -67,17 +67,18 @@ class UCI:
         self.send('isready');list(self.until(lambda l:l=='readyok',timeout))
     def new_game(self):
         self.send('ucinewgame');self.ready()
-    def analyse(self,fen,legal,moves=(),movetime=2000,multipv=1,*,nodes=None,searchmoves=()):
+    def analyse(self,fen,legal,moves=(),movetime=2000,multipv=1,*,nodes=None,depth=None,searchmoves=()):
         if not 50<=movetime<=60000 or not 1<=multipv<=5 or not legal or any(not MOVE.fullmatch(m) for m in [*legal,*moves]):
             raise ValueError('Invalid search budget, history or empty legal moves')
         if nodes is not None and (type(nodes) is not int or not 1<=nodes<=100_000_000):raise ValueError('Invalid node budget')
+        if depth is not None and (type(depth) is not int or not 1<=depth<=24 or nodes is not None):raise ValueError('Invalid depth budget')
         if not set(searchmoves)<=set(legal):raise ValueError('Invalid root move restriction')
         if len(fen.split())!=6 or '\r' in fen or '\n' in fen:raise ValueError('Invalid FEN')
         if multipv>1:self.set_option('MultiPV',multipv)
         elif 'MultiPV' in self.options:self.set_option('MultiPV',1)
         self.ready()
         self.send('position fen '+fen+(' moves '+' '.join(moves) if moves else ''))
-        self.send((f'go nodes {nodes}' if nodes is not None else f'go movetime {movetime}')+
+        self.send((f'go nodes {nodes}' if nodes is not None else f'go depth {depth}' if depth is not None else f'go movetime {movetime}')+
                   (' searchmoves '+' '.join(searchmoves) if searchmoves else ''))
         start=time.perf_counter();infos={};best=None
         try:
@@ -89,6 +90,9 @@ class UCI:
                     pv=line.split(' pv ',1)[1].split()
                     if pv and pv[0] in legal and all(MOVE.fullmatch(m) for m in pv):
                         infos[number('multipv') or 1]={'depth':number('depth'),'nodes':number('nodes'),'nps':number('nps'),
+                            'time_ms':number('time'),'qnodes':number('qnodes'),'tt_hits':number('tthits'),
+                            'tt_cutoffs':number('ttcutoffs'),'lmr':number('lmr'),'aspiration':number('aspiration'),
+                            'see_calls':number('seecalls'),'null_probes':number('nullprobes'),
                             'score':{'kind':score[1],'value':int(score[2]),'bound':'lower' if ' lowerbound' in line else 'upper' if ' upperbound' in line else 'exact'} if score else None,
                             'wdl':list(map(int,wdl.groups())) if wdl else None,'pv':pv}
                 elif line.startswith('bestmove '):best=line.split()[1]
@@ -96,8 +100,8 @@ class UCI:
         except BaseException:
             self.close();raise
         return {'engine':self.name,'bestmove':best,'elapsed_ms':round((time.perf_counter()-start)*1000,2),
-                'lines':[infos[k] for k in sorted(infos)],'budget_ms':movetime if nodes is None else None,
-                'budget_nodes':nodes}
+                'lines':[infos[k] for k in sorted(infos)],'budget_ms':movetime if nodes is None and depth is None else None,
+                'budget_nodes':nodes,'budget_depth':depth}
     def close(self):
         self.closed.set()
         if self.proc.poll() is None:

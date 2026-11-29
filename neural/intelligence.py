@@ -13,6 +13,9 @@ from __future__ import annotations
 import math
 import os
 import re
+import queue
+import threading
+import time
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -85,21 +88,79 @@ def evaluate_fens(engine: Path, positions: list[str], *, depth: int = 4,
     for fen in positions:
         if '\n' in fen or '\r' in fen or len(fen) > 256:
             raise ValueError('Invalid FEN for UCI evaluation')
-    script = 'uci\nisready\n' + ''.join(
-        f'position fen {fen}\ngo depth {depth}\n' for fen in positions
-    ) + 'quit\n'
+    # UCI is asynchronous in 0.9.6. Do not send the next position or quit
+    # before bestmove. This also works with frozen 0.9.5 and older binaries.
     kwargs = {}
     if sys.platform == 'win32':
         kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    deadline = time.monotonic() + timeout
+    proc = None
+    reader = None
+    lines = queue.Queue()
+    transcript = []
     try:
-        result = subprocess.run([str(Path(engine).resolve()), 'uci'], input=script,
-                                text=True, capture_output=True, timeout=timeout,
-                                check=False, **kwargs)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        proc = subprocess.Popen([str(Path(engine).resolve()), 'uci'],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+                                errors='replace', bufsize=1, **kwargs)
+        def read():
+            try:
+                for line in proc.stdout:
+                    lines.put(line.rstrip())
+            finally:
+                lines.put(None)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        def send(command):
+            if time.monotonic() >= deadline:
+                raise SearchUnavailable('C++ UCI batch timeout')
+            proc.stdin.write(command+'\n')
+            proc.stdin.flush()
+        def wait_for(predicate):
+            while True:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:
+                    raise SearchUnavailable('C++ UCI batch timeout')
+                try:
+                    line=lines.get(timeout=remaining)
+                except queue.Empty:
+                    raise SearchUnavailable('C++ UCI batch timeout') from None
+                if line is None:
+                    raise SearchUnavailable('C++ UCI exited before completing batch')
+                if line.lower().startswith('info string error:'):
+                    raise SearchUnavailable(line)
+                transcript.append(line)
+                if predicate(line):
+                    return
+        send('uci')
+        wait_for(lambda line:line=='uciok')
+        for fen in positions:
+            # Independent FEN labels must not inherit warmed TT/history from
+            # a previous unrelated candidate. Old engines already reset per go.
+            send('ucinewgame')
+            send('isready')
+            wait_for(lambda line:line=='readyok')
+            send('position fen '+fen)
+            send(f'go depth {depth}')
+            wait_for(lambda line:line.startswith('bestmove '))
+        send('quit')
+        proc.wait(timeout=max(.1,deadline-time.monotonic()))
+        if proc.returncode:
+            raise SearchUnavailable(f'C++ UCI search returned {proc.returncode}')
+        return parse_uci_answers('\n'.join(transcript),len(positions),depth)
+    except (OSError,subprocess.TimeoutExpired) as exc:
         raise SearchUnavailable(f'C++ UCI tactical search failed: {exc}') from exc
-    if result.returncode:
-        raise SearchUnavailable(f'C++ UCI search returned {result.returncode}: {result.stderr[-200:]}')
-    return parse_uci_answers(result.stdout, len(positions), depth)
+    finally:
+        if proc is not None:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            if reader is not None:
+                reader.join(timeout=2)
+            for stream in (proc.stdin,proc.stdout):
+                if stream:
+                    stream.close()
+
 
 
 def parse_uci_answers(stdout: str, expected: int, requested_depth: int) -> list[UciAnswer]:
